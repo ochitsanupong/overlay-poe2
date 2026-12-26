@@ -3,12 +3,14 @@ import ctypes
 import pathlib
 import tkinter as tk
 import tkinter.font
+from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
 BG, CARD, TEXT, DIM = '#0f0b17', '#1a1427', '#ebe5f7', '#9086a8'
 ACCENT, GREEN, RED, BLUE, GOLD = '#a879ff', '#5fd6a5', '#ff6f8f', '#8fb0ff', '#ffd27a'
-EDGE, SOFT, ON = '#34284f', '#2a2040', '#6d3fd6'
+EDGE, SOFT, ON = '#2f2448', '#2a2040', '#6d3fd6'
+WELL = '#0c0814'        # boxes to type in
 
 
 def own_font():
@@ -45,6 +47,57 @@ def draw_rounded(w, h, r, fill, back, edge=None):
     return ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
 
 
+def corner(r, back, fill, edge, wide, spot):
+    """Picture of one corner of a box: outside it the colour behind, then the edge, then the box. spot: 0 to 3 from the top left, clockwise"""
+    key = 'corner', r, back, fill, edge, wide, spot
+    if key not in drawn:
+        s = 4
+        im = Image.new('RGB', (2 * r * s, 2 * r * s), back)
+        ImageDraw.Draw(im).ellipse((0, 0, 2 * r * s - 1, 2 * r * s - 1), fill=fill, outline=edge, width=wide * s)
+        x, y = ((0, 0), (1, 0), (1, 1), (0, 1))[spot]
+        im = im.crop((x * r * s, y * r * s, (x + 1) * r * s, (y + 1) * r * s))
+        drawn[key] = ImageTk.PhotoImage(im.resize((r, r), Image.LANCZOS))
+    return drawn[key]
+
+
+def round_off(w, r=12, back=None, edge=None, ends=None):
+    """Gives any widget round corners: a small picture on each of the four. back: colour around it; edge: of its line, None: as its highlight, '' for no line; ends: (left, right) colours where the box has other ones there"""
+    back, fill = back or w.master['bg'], w['bg'] if 'bg' in w.keys() else CARD
+    wide = int(str(w['highlightthickness'])) if 'highlightthickness' in w.keys() else 1
+    line = fill if edge == '' or not wide and not edge else edge or str(w['highlightbackground'])
+    for i, (x, y, a) in enumerate(((0, 0, 'nw'), (1, 0, 'ne'), (1, 1, 'se'), (0, 1, 'sw'))):
+        if ends:
+            fill = line = ends[i in (1, 2)]
+        p = corner(r, back, fill, line, max(1, wide), i)
+        c = tk.Label(w, image=p, bd=0, padx=0, pady=0, highlightthickness=0, bg=fill)
+        c.picture, c.corner = p, True
+        c.place(relx=x, rely=y, anchor=a, bordermode='outside')
+        c.bind('<Button-1>', lambda e: w.event_generate('<Button-1>'))
+    return w
+
+
+class Card(tk.Frame):
+    """A round box. Its corners do not count as children, so a page can clear or bind what is in it."""
+
+    def __init__(self, parent, r=12, edge=EDGE, **k):
+        super().__init__(parent, **{'bg': CARD, 'highlightthickness': 1, 'highlightbackground': edge, 'highlightcolor': edge, **k})
+        round_off(self, r)
+
+    def winfo_children(self):
+        return [c for c in super().winfo_children() if not getattr(c, 'corner', False)]
+
+
+class Combobox(ttk.Combobox):
+    def __init__(self, parent, **k):
+        super().__init__(parent, **k)
+        round_off(self, 7, edge=EDGE)
+
+
+def entry(parent, size, **k):
+    e = tk.Entry(parent, **{'bg': WELL, 'fg': GOLD, 'insertbackground': GOLD, 'relief': 'flat', 'font': (FONT, size), 'justify': 'center', 'highlightthickness': 1, 'highlightbackground': EDGE, 'highlightcolor': EDGE, **k})
+    return round_off(e, 7)
+
+
 class Button(tk.Label):
     """A round button. Takes text, bg, fg, state, command and the rest of tk.Label; `bg` is the colour of the button itself."""
 
@@ -77,7 +130,7 @@ class Button(tk.Label):
         key = w, self.need[1], fill
         if key != self.drawn:
             self.drawn = key
-            self.picture = rounded(w, self.need[1], min(self.need[1] // 2, 8), fill, self.back, self.edge)
+            self.picture = rounded(w, self.need[1], min(self.need[1] // 2, 11), fill, self.back, self.edge)
             tk.Label.configure(self, image=self.picture, width=self.need[0], height=self.need[1])      # asks for what the text needs, however wide it is drawn
         tk.Label.configure(self, fg=self.ink if self.enabled else DIM)
 
@@ -111,6 +164,34 @@ class Button(tk.Label):
         if key == 'state':
             return 'normal' if self.enabled else 'disabled'
         return tk.Label.__getitem__(self, key)
+
+
+def help(parent, text, side='left', **pack):
+    """A small "?" that tells more while the mouse is on it. text: words, or what gives them"""
+    b, top = Button(parent, text='?', size=10, pady=2, padx=8, bg=SOFT, fg=DIM), parent.winfo_toplevel()
+    b.tip = None
+
+    def hide(_=None):
+        if b.tip:
+            b.tip.destroy()
+            b.tip = None
+
+    def show(_=None):
+        hide()
+        t = b.tip = tk.Label(top, text=text() if callable(text) else text, bg='#241a38', fg=TEXT, font=(FONT, 12), justify='left', wraplength=460, padx=16, pady=12, highlightthickness=1, highlightbackground=ACCENT)
+        round_off(t, 12, BG)
+        t.update_idletasks()
+        w, h = t.winfo_reqwidth(), t.winfo_reqheight()
+        x, y = b.winfo_rootx() - top.winfo_rootx(), b.winfo_rooty() - top.winfo_rooty()
+        below = y + b.winfo_height() + 6
+        t.place(x=max(8, min(x, top.winfo_width() - w - 8)), y=below if below + h < top.winfo_height() else max(8, y - h - 6))
+        t.lift()
+    b.command = show
+    b.bind('<Enter>', show, add='+')
+    b.bind('<Leave>', hide, add='+')
+    b.bind('<Destroy>', hide, add='+')
+    b.pack(side=side, **pack)
+    return b
 
 
 def settle(w):
@@ -190,16 +271,28 @@ def check(parent, text, variable, command, size=10, fg=TEXT, **k):
 
 
 def card(parent, **k):
-    return tk.Frame(parent, **{'bg': CARD, 'highlightthickness': 1, 'highlightbackground': EDGE, 'highlightcolor': EDGE, **k})
+    return Card(parent, **k)
+
+
+def dark_title(root):
+    """The title bar in the colours of the program (Windows 11; older ones only make it dark, or leave it)."""
+    try:
+        root.update_idletasks()
+        h, c = ctypes.c_void_p(int(root.wm_frame(), 16)), lambda x: int(x[5:7] + x[3:5] + x[1:3], 16)
+        for what, value in ((20, 1), (35, c(BG)), (36, c(TEXT)), (34, c(EDGE))):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(h, what, ctypes.byref(ctypes.c_int(value)), 4)
+    except (AttributeError, OSError, ValueError, tk.TclError):
+        pass
 
 
 def combo_style(root, ttk):
     s = ttk.Style(root)
     s.theme_use('clam')
-    s.configure('TCombobox', fieldbackground=CARD, background=SOFT, foreground=TEXT, arrowcolor=ACCENT, bordercolor=EDGE, lightcolor=CARD, darkcolor=CARD, padding=5)
-    s.map('TCombobox', fieldbackground=[('readonly', CARD)], foreground=[('disabled', DIM), ('readonly', TEXT)], bordercolor=[('focus', ACCENT)],
+    s.configure('TCombobox', fieldbackground=CARD, background=CARD, foreground=TEXT, arrowcolor=ACCENT, bordercolor=EDGE, lightcolor=CARD, darkcolor=CARD, padding=5)
+    s.map('TCombobox', fieldbackground=[('readonly', CARD)], foreground=[('disabled', DIM), ('readonly', TEXT)], bordercolor=[('focus', EDGE)], lightcolor=[('focus', CARD)],
           selectbackground=[('readonly', CARD)], selectforeground=[('readonly', TEXT)], background=[('active', EDGE)])
-    s.configure('Vertical.TScrollbar', background=EDGE, troughcolor=BG, bordercolor=BG, arrowcolor=ACCENT, lightcolor=EDGE, darkcolor=EDGE)
+    s.layout('Vertical.TScrollbar', [('Vertical.Scrollbar.trough', {'sticky': 'ns', 'children': [('Vertical.Scrollbar.thumb', {'expand': '1', 'sticky': 'nswe'})]})])     # no arrows
+    s.configure('Vertical.TScrollbar', width=10, gripcount=0, background=EDGE, troughcolor=BG, bordercolor=BG, arrowcolor=ACCENT, lightcolor=EDGE, darkcolor=EDGE)
     s.map('Vertical.TScrollbar', background=[('active', ACCENT)])
     for k, v in (('background', CARD), ('foreground', TEXT), ('selectBackground', ACCENT), ('selectForeground', BG), ('font', (FONT, 10))):
         root.option_add('*TCombobox*Listbox.' + k, v)

@@ -95,8 +95,9 @@ def at_least(n):
 
 
 class Spec:
-    def __init__(self, base, must=(), avoid=(), props=None, tier=None, corrupted=None, any=False):
-        """must: [(modifier id, least number or None)]; avoid: [modifier id]; props: {key of PROPS: least}; any: one of must is enough"""
+    def __init__(self, base, must=(), avoid=(), props=None, tier=None, corrupted=None, any=False, also=()):
+        """must: [(modifier id, least number or None)]; avoid: [modifier id]; props: {key of PROPS: least}; any: one of must is enough; also: besides must, at least one of these"""
+        self.also = list(also)
         self.base, self.must, self.avoid, self.props, self.tier, self.corrupted, self.any = base, list(must), list(avoid), dict(props or {}), tier, corrupted, any
 
     @property
@@ -112,13 +113,16 @@ class Spec:
         else:
             out = [(f'"Tier {self.tier}\\)"' if en else f'"ระดับ {self.tier}\\)"') if self.tier else '"Waystone \\("' if en else '"นำทาง \\("']
         wanted = []
-        for i, low in self.must:
+        for i, low in self.must + self.also:
             piece, before = key(MODS[i], game)
             number = at_least(low) + ('%' if ')%' in MODS[i]['e' if en else 't'] else '') if low else ''
             if before is None:
                 wanted.append(piece.replace('\0', number + '.*' if number else ''))
                 continue
             wanted.append(piece + ('.*' + number if low and before else '') if before or not en or not low else f'{number}.*{piece}')
+        if self.also:
+            wanted, more = wanted[:len(self.must)], wanted[len(self.must):]
+            out.append('"' + '|'.join(more) + '"')
         if wanted:
             out += ['"' + '|'.join(wanted) + '"'] if self.any else [f'"{w}"' for w in wanted]
         for p, low in self.props.items():
@@ -136,6 +140,9 @@ class Spec:
             return {'id': m['trade'], **({'value': {'max': -low} if m['neg'] else {'min': low}} if low else {})}
         good = [one(i, low) for i, low in self.must if MODS[i]['trade']]
         groups = [{'type': 'count', 'value': {'min': 1}, 'filters': good}] if self.any and good else [{'type': 'and', 'filters': good}]
+        more = [one(i, low) for i, low in self.also if MODS[i]['trade']]
+        if more:
+            groups.append({'type': 'count', 'value': {'min': 1}, 'filters': more})
         bad = [one(i) for i in self.avoid if MODS[i]['trade']]
         if bad:
             groups.append({'type': 'not', 'filters': bad})

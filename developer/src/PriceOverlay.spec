@@ -2,7 +2,7 @@ import os
 import shutil
 
 # used by build.bat
-a = Analysis(['app.py'], datas=[('anchor.png', '.'), ('bag.png', '.'), ('deferred.png', '.'), ('empty.png', '.'), ('stats.png', '.'), ('digits.png', '.'), ('logo.ico', '.'), ('font*.*', '.'), ('corner.png', '.'), ('runes.png', '.'), ('recipes.json', '.'), ('example-*.png', '.'), ('stash.json', '.'), ('craft.json', '.'), ('areas.json', '.'), ('areas-en.json', '.'), ('version.json', '.'), ('maps.json', '.')], excludes=['unittest', 'pydoc'])
+a = Analysis(['app.py'], datas=[('anchor.png', '.'), ('bag.png', '.'), ('deferred.png', '.'), ('empty.png', '.'), ('stats.png', '.'), ('digits.png', '.'), ('logo.ico', '.'), ('font*.*', '.'), ('corner.png', '.'), ('runes.png', '.'), ('recipes.json', '.'), ('example-*.png', '.'), ('stash.json', '.'), ('craft.json', '.'), ('areas.json', '.'), ('areas-en.json', '.'), ('version.json', '.'), ('passives.json', '.'), ('death*.png', '.'), ('maps.json', '.')], excludes=['unittest', 'pydoc'])
 a.binaries = [b for b in a.binaries if 'videoio_ffmpeg' not in b[0]]    # video codecs, not used
 # no UPX: packed programs set off virus scanners. No uac_admin: it never needs administrator rights
 look = dict(name='PriceOverlay', icon='logo.ico', console=False, upx=False)

@@ -17,12 +17,15 @@ from tkinter import messagebox, ttk
 import board
 import buildwin
 import craftwin
+import deaths
 import dashwin
 import farm
 import farmwin
+import hotkeys
 import lang
 import mapper
 import overlay
+import playwin
 import predictwin
 import prices
 import runwin
@@ -41,9 +44,10 @@ SAFE = ('✓ ไม่มีการล็อกอิน ไม่ขอรห
         '✓ เป็นแค่ overlay: ดูภาพหน้าจอแล้ววางป้ายราคาทับ\n'
         '✓ ไม่อ่านหน่วยความจำเกม ไม่แก้ไฟล์เกม\n'
         '✓ ไม่กดปุ่มหรือคลิกแทนผู้เล่น')
-STATUS = {'off': ('ปิดอยู่', 'กดปุ่ม "ปิดอยู่" หรือ F6 เพื่อเปิด', DIM),
+STATUS = {'off': ('ปิดอยู่', 'กดปุ่ม "ปิดอยู่" ด้านบนเพื่อเปิด', DIM),
           'nogame': ('พร้อม รอเปิดเกม', 'เปิด Path of Exile 2 แบบ Windowed Fullscreen', GOLD),
           'back': ('พร้อม เจอเกมแล้ว', 'กลับไปที่เกม แล้วเปิด Favours, สมุด rune, แท็บพิเศษใน Stash หรือ Currency Exchange', GREEN),
+          'quiet': ('ซ่อนราคาอยู่ ยังจดให้', 'กดปุ่ม "ราคาในเกม" ด้านบนเพื่อแสดง', GREEN),
           'wait': ('พร้อม', 'เปิด Favours, สมุด rune, แท็บพิเศษใน Stash หรือ Currency Exchange', GREEN),
           'show': ('กำลังแสดงราคา', '{} ชิ้น', GREEN),
           'error': ('อ่านหน้าจอไม่ได้', 'กำลังลองใหม่เอง', RED)}
@@ -66,6 +70,9 @@ PARTS = (('bag', 'กระเป๋า (กด i)'), ('currency_tab', 'แท�
          ('rune', 'แท็บ Rune ใน Stash'), ('exchange', 'Currency Exchange'))
 
 
+MORE = {'predict': 'เก็งราคา', 'craft': 'คราฟต์'}      # pages behind the button at the end of the tabs
+
+
 class App:
     def __init__(self, root, unlock=lambda: None):
         self.root, self.unlock = root, unlock
@@ -84,18 +91,45 @@ class App:
         self.overlay = None             # the pages ask for prices while they are built
         self.build()
         self.overlay = overlay.Overlay(root)
+        self.overlay.keys = hotkeys.Keys(settings().get('keys'))
+        self.overlay.play = lambda: self.play.close() if self.play.frame else self.play.open()
+        self.key_names()
         self.overlay.parts = {k: v.get() for k, v in self.parts.items()}
         self.pick_options(save=False)
+        self.overlay.on_quiet = lambda quiet: save_settings(quiet=quiet)
+        self.overlay.hush(settings().get('quiet') is True)
         threading.Thread(target=update.clean, daemon=True).start()
         if update.UPDATED:      # also after an update from v1.1.0, which installs without showing the notes
             threading.Thread(target=self.read_notes, daemon=True).start()
         self.overlay.craft = self.open_craft
+        self.watch = deaths.Watch(self.building.falls.store, self.where, self.died)
+        self.overlay.on_frame = self.see_frame
+        self.overlay.note = self.farming.rounds.stamp
         self.overlay.on_bag, self.overlay.on_rich = self.board.bag, self.board.rich
         self.farming.rounds.playing = overlay.running
-        self.overlay.on_stash = self.see_stash
+        self.overlay.on_stash, self.overlay.on_market = self.see_stash, lambda: self.board.market()
         self.farming.rounds.alarm = overlay.beep
         self.overlay.on_gold, self.overlay.on_ritual = self.farming.rounds.gold, self.farming.rounds.ritual
         self.poll()
+
+    def see_frame(self, frame):
+        try:
+            self.watch.see(frame)
+        except Exception as e:      # the prices on the screen do not depend on it
+            print('death not read:', repr(e))
+
+    def where(self):
+        """What is kept with a death: the map, the farm, and the numbers of the build of that time."""
+        j, r = self.board.journal, self.farming.rounds
+        v = next((v for v in self.building.store.all if not v.get('guide')), None)
+        return {'map': j.now.name if j.now else '', 'level': j.now.level if j.now else 0, 'farm': r.title(r.now) if r.now else '', 'build': v['name'] if v else '', 'stats': v['stats'] if v else {}}
+
+    def died(self, d):
+        t = deaths.main(d)
+        self.board.say('death', f'บันทึกการตาย: {d["total"] or sum(d["took"].values()):,} ดาเมจ' + (f' ใน {d["sec"]:g} วิ' if d['sec'] is not None else '') + f' · {deaths.NAMES[t]}มากสุด')
+        self.building.falls.view = d
+        if self.showing == 'build' and self.building.falling:
+            self.building.show()
 
     def open_craft(self):
         """Reads the item in the clipboard into the crafting part."""
@@ -120,9 +154,12 @@ class App:
         except (OSError, ValueError, TypeError):
             return {}
 
-    def begin(self, key, level):
+    def begin(self, key, level, name=''):
         """The start page of a farm, with the set that was used."""
         c = farm.CONTENT[key]
+        kind = next((x[0] for x in farm.STYLES.get(key, ()) if farm.named(key, x[0]) == name), None)
+        if kind:
+            self.farming.save_settings(kinds={**self.farming.settings().get('kinds', {}), key: kind})
         self.page('farm')
         self.farming.read(c)
         if level in farm.LEVELS:
@@ -160,16 +197,23 @@ class App:
         right.grid(row=1, column=1, sticky='nsew', padx=(7, 14), pady=(4, 12))
         self.middle, self.right, self.narrow, self.side = middle, right, False, False      # a narrow window shows the live numbers in place of the page, on a button
         self.pages, self.tabs = {}, {}
-        for k, name in (('home', 'Dashboard'), ('farm', 'ฟาร์ม'), ('log', 'ประวัติ'), ('predict', 'เก็งราคา'), ('craft', 'คราฟต์'), ('build', 'Build'), ('settings', '⚙')):
+        for k, name in (('home', 'Dashboard'), ('farm', 'ฟาร์ม'), ('log', 'ประวัติ'), ('build', 'Build'), ('predict', None), ('craft', None), ('settings', '⚙')):
             self.pages[k] = tk.Frame(middle, bg=BG)
+            if not name:
+                continue
             self.tabs[k] = theme.Button(head, text=name, command=lambda k=k: self.page(k), size=13, padx=24 if k != 'settings' else 14, pady=6)
             self.tabs[k].pack(side='right' if k == 'settings' else 'left', padx=(6, 0) if k == 'settings' else (0, 6))
+        self.more = theme.Button(head, text='เพิ่มเติม ▾', command=self.open_more, size=13, padx=20, pady=6)
+        self.more.pack(side='left', padx=(0, 6))
         self.brand = tk.Label(head, text=NAME, bg=BG, fg=GOLD, font=(theme.FONT, 13, 'bold'))
         self.brand.pack(side='left', padx=(18, 0))
         self.live = theme.Button(head, text='ข้อมูลสด', command=lambda: self.show_side(not self.side), size=11, pady=6, bg=SOFT, fg=TEXT)
         r.bind('<Configure>', lambda e: e.widget is r and self.fit(e.width), add='+')
         self.switch = theme.Button(head, command=self.toggle, size=11, pady=6)
-        self.switch.pack(side='right', padx=(14, 0))
+        self.switch.pack(side='right', padx=(6, 0))
+        self.hush = theme.Button(head, command=lambda: self.set_quiet(not self.overlay.quiet), size=11, pady=6)
+        self.hush.pack(side='right', padx=(6, 0))
+        theme.Button(head, text='▣ โหมดเล่น', command=lambda: self.play.open(), size=11, pady=6, bg=SOFT, fg=TEXT).pack(side='right', padx=(14, 0))
         self.head = tk.Label(head, bg=BG, fg=TEXT, font=(theme.FONT, 12, 'bold'))
         self.head.pack(side='right')
         self.news = theme.Button(head, text='★ มีอัปเดต กดเปิดใหม่', command=self.click_version, size=11, pady=6, bg=GOLD, fg=BG)     # shown when there is one
@@ -186,9 +230,10 @@ class App:
         self.page('home')
         self.board = board.Board(r, right, self.price_of, self.crafting.data.names, settings, save_settings, self.farming.got)
         self.board.rounds, self.farming.rounds.board = self.farming.rounds, self.board
+        self.play = playwin.Play(r, self.farming.rounds, self.board)
         self.farming.on_open = lambda: self.showing == 'farm' or self.page('farm')
         r.bind('<F11>', lambda e: r.attributes('-fullscreen', not r.attributes('-fullscreen')))
-        r.bind('<Escape>', lambda e: r.attributes('-fullscreen', False))
+        r.bind('<Escape>', lambda e: self.play.close() if self.play.frame else r.attributes('-fullscreen', False))
         self.fill_settings(self.pages['settings'])
 
     def fit(self, width):
@@ -208,12 +253,33 @@ class App:
         if self.side or not self.narrow:
             self.right.grid(row=1, column=0 if self.side else 1, columnspan=2 if self.side else 1, sticky='nsew', padx=(14 if self.side else 7, 14), pady=(4, 12))
 
+    def open_more(self):
+        if self.menu and self.menu.winfo_exists():
+            return self.close_more()
+        m = self.menu = theme.card(self.root, padx=8, pady=8)
+        for k, name in MORE.items():
+            on = k == self.showing
+            theme.Button(m, text=name, command=lambda k=k: (self.close_more(), self.page(k)), size=13, pady=7, padx=24, bg=ON if on else CARD, fg='#ffffff' if on else TEXT).pack(fill='x', pady=1)
+        m.place(x=self.more.winfo_rootx() - self.root.winfo_rootx(), y=self.more.winfo_rooty() - self.root.winfo_rooty() + self.more.winfo_height() + 6)
+        theme.settle(m)
+        m.lift()
+        self.leave = self.root.bind('<Button-1>', lambda e: str(e.widget).startswith((str(m), str(self.more))) or self.close_more(), add='+')
+
+    menu = None
+
+    def close_more(self):
+        if self.menu:
+            self.menu.destroy()
+            self.menu = None
+            self.root.unbind('<Button-1>', self.leave)
+
     def page(self, key):
         if self.side:
             self.show_side(False)
         key = key if key in self.pages else 'farm'
         for k, b in self.tabs.items():
             b.configure(bg=ON if k == key else SOFT, fg='#ffffff' if k == key else DIM)
+        self.more.configure(text=f'{MORE[key]} ▾' if key in MORE else 'เพิ่มเติม ▾', bg=ON if key in MORE else SOFT, fg='#ffffff' if key in MORE else DIM)
         self.showing, new = key, self.pages[key]
         if not new.winfo_manager():      # under the one that is seen, until it is finished
             new.place(x=0, y=0, relwidth=1, relheight=1)
@@ -252,13 +318,13 @@ class App:
 
         self.text(r, 12, ACCENT, True, value='ของราคาต่ำ')
         saved = settings().get('least')
-        self.least = ttk.Combobox(r, state='readonly', values=list(LEAST), font=(theme.FONT, 10), width=38)
+        self.least = theme.Combobox(r, state='readonly', values=list(LEAST), font=(theme.FONT, 10), width=38)
         self.least.set(next((n for n, v in LEAST.items() if v == saved), next(iter(LEAST))))
         self.least.pack(fill='x', pady=(2, 10))
         self.least.bind('<<ComboboxSelected>>', self.pick_options)
         self.text(r, 12, ACCENT, True, value='ของแพง (กรอบสีม่วง)')
         saved = settings().get('high', 'divine')
-        self.high = ttk.Combobox(r, state='readonly', values=list(HIGH), font=(theme.FONT, 10), width=38)
+        self.high = theme.Combobox(r, state='readonly', values=list(HIGH), font=(theme.FONT, 10), width=38)
         self.high.set(next((n for n, v in HIGH.items() if v == saved), 'เน้นตั้งแต่ 1 divine'))
         self.high.pack(fill='x', pady=(2, 4))
         self.high.bind('<<ComboboxSelected>>', self.pick_options)
@@ -276,7 +342,7 @@ class App:
         self.start_with = {}
         for i, (key, name, options, saved) in enumerate((('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)))):
             tk.Label(box, text=name, bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=i, column=0, sticky='w', padx=(0, 12), pady=3)
-            b = ttk.Combobox(box, state='readonly', values=list(options), font=(theme.FONT, 10), width=26)
+            b = theme.Combobox(box, state='readonly', values=list(options), font=(theme.FONT, 10), width=26)
             b.set(next((n for n, v in options.items() if v == saved), 'อัตโนมัติ'))
             b.grid(row=i, column=1, sticky='ew', pady=3)
             b.bind('<<ComboboxSelected>>', lambda _, key=key, b=b, options=options: self.pick_start(key, options[b.get()], b))
@@ -284,8 +350,22 @@ class App:
         self.playing = tk.Label(box, bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left')
         self.playing.grid(row=3, column=0, columnspan=2, sticky='w', pady=(4, 0))
         self.anew = theme.Button(box, text='เปิดใหม่เพื่อใช้ค่าที่เลือก', command=self.restart, size=11, bg=GOLD, fg=BG)
+        self.text(r, 12, ACCENT, True, value='ปุ่มลัด')
+        box = theme.card(r, padx=12, pady=8)
+        box.pack(fill='x', pady=(2, 10))
+        box.columnconfigure(0, weight=1)
+        self.key_buttons = {}
+        for i, (a, name) in enumerate(hotkeys.ACTIONS.items()):
+            tk.Label(box, text=name, bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=i, column=0, sticky='w', pady=2)
+            b = self.key_buttons[a] = theme.Button(box, text='–', command=lambda a=a: self.catch(a), size=11, pady=4, padx=14, bg=SOFT, fg=GOLD)
+            b.grid(row=i, column=1, sticky='ew', padx=(8, 0), pady=2)
+        row = tk.Frame(box, bg=CARD)
+        row.grid(row=9, column=0, columnspan=2, sticky='ew', pady=(6, 0))
+        self.key_said = tk.Label(row, text='กดที่ปุ่มเพื่อเปลี่ยน', bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left', wraplength=420)
+        self.key_said.pack(side='left')
+        theme.Button(row, text='คืนค่าเดิม', command=self.usual_keys, size=10, pady=3, padx=10, bg=SOFT, fg=TEXT, bold=False).pack(side='right')
         self.text(r, 12, ACCENT, True, value='ลีก')
-        self.box = ttk.Combobox(r, state='disabled', font=(theme.FONT, 10), width=38)
+        self.box = theme.Combobox(r, state='disabled', font=(theme.FONT, 10), width=38)
         self.box.pack(fill='x', pady=(2, 10))
         self.box.bind('<<ComboboxSelected>>', self.choose)
         self.price = self.text(r, 12, TEXT)
@@ -303,6 +383,68 @@ class App:
                      font=(theme.FONT, size, 'bold' if bold else 'normal'))
         w.pack(fill='x', pady=1)
         return w
+
+    # ---- keys
+
+    catching = None     # (action, None or the combination that is held)
+
+    def key_names(self):
+        k = self.overlay.keys
+        for a, b in self.key_buttons.items():
+            put(b, text=k.text[a] or 'ไม่ใช้', bg=SOFT, fg=GOLD if k.text[a] else DIM)
+        self.crafting.key = k.label('craft')
+        self.crafting.key_name()
+
+    def catch(self, action):
+        """Waits for the next key and takes it for this."""
+        if self.catching:
+            self.key_names()
+        first = not self.catching
+        self.catching, self.overlay.keys.paused = action, True
+        put(self.key_buttons[action], text='กดปุ่มที่ต้องการ…', bg=ON, fg='#ffffff')
+        put(self.key_said, text='กดปุ่มหรือชุดปุ่มใหม่ เช่น Ctrl+1 หรือปุ่มข้างเมาส์ · Backspace = ไม่ใช้ · Esc = ยกเลิก', fg=TEXT)
+        if first:
+            self.waiting = True         # keys that are held now do not count
+            self.root.after(30, self.caught)
+
+    def caught(self):
+        if not self.catching:
+            return
+        now, stop, none = hotkeys.caught(overlay.down), overlay.down(hotkeys.ESCAPE), overlay.down(hotkeys.BACK)
+        if self.waiting:
+            self.waiting = bool(now or stop or none)
+        elif not overlay.in_front(self.root.title()) or self.showing != 'settings' or stop:
+            return self.caught_done('ยกเลิกแล้ว ใช้ปุ่มเดิม', DIM)
+        elif none:
+            return self.new_key(self.catching, '')
+        elif now:
+            wrong = self.overlay.keys.problem(self.catching, now)
+            if not wrong:
+                return self.new_key(self.catching, now)
+            put(self.key_said, text=wrong, fg=RED)
+            self.waiting = True
+        self.root.after(30, self.caught)
+
+    def new_key(self, action, text):
+        k = self.overlay.keys
+        k.text[action] = text
+        save_settings(keys=dict(k.text))
+        self.caught_done(f'{hotkeys.ACTIONS[action]}: ' + (text or 'ไม่ใช้ปุ่มลัด'), GREEN)
+
+    def caught_done(self, text, colour):
+        k = self.overlay.keys
+        self.catching, k.paused, k.held = None, False, set(hotkeys.ACTIONS)       # the key is still down
+        self.key_names()
+        put(self.key_said, text=text, fg=colour)
+
+    def usual_keys(self):
+        self.overlay.keys.text = dict(hotkeys.USUAL)
+        save_settings(keys=None)
+        self.caught_done('คืนค่าเดิมแล้ว', GREEN)
+
+    def set_quiet(self, quiet):
+        self.overlay.hush(quiet)
+        save_settings(quiet=quiet)
 
     def toggle(self):
         self.overlay.toggle()
@@ -362,6 +504,7 @@ class App:
         w.resizable(False, False)
         w.geometry(f'+{self.root.winfo_rootx() + 440}+{self.root.winfo_rooty() + 40}')
         w.transient(self.root)
+        theme.dark_title(w)
         return w
 
     @staticmethod
@@ -508,6 +651,7 @@ class App:
             return self.root.destroy()
         self.show()
         self.board.poll()
+        self.play.tick()
         if self.whatsnew:
             self.show_notes(f'อัปเดตเป็นรุ่น {self.mine} แล้ว', self.whatsnew)
             self.whatsnew = None
@@ -530,8 +674,9 @@ class App:
         if some != bool(self.news.winfo_manager()):
             self.news.pack(side='right', padx=(0, 14), after=self.lamp) if some else self.news.pack_forget()
         put(self.sub, text=sub.format(o.count))
-        put(self.switch, text='เปิดอยู่ (F6)' if o.on else 'ปิดอยู่ (F6)',
+        put(self.switch, text=('เปิดอยู่' if o.on else 'ปิดอยู่') + o.keys.label('on'),
             bg=ON if o.on else SOFT, fg=TEXT)
+        put(self.hush, text='ราคาในเกม: ซ่อน' if o.quiet else 'ราคาในเกม: แสดง', bg=SOFT if o.quiet else ON, fg=DIM if o.quiet else TEXT)
         put(self.lamp, fg=colour)
         if rd:
             at = time.strftime('%d/%m %H:%M', time.localtime(prices.price_file(self.league).stat().st_mtime))
@@ -655,6 +800,7 @@ def main():
         sys.exit(1)
     root.update_idletasks()
     taskbar.pinnable(int(root.wm_frame(), 16))
+    theme.dark_title(root)
     root.mainloop()
 
 

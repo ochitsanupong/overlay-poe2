@@ -20,7 +20,7 @@ API = 'https://api.poe2scout.com/poe2/Leagues'
 NINJA = 'https://poe.ninja/poe2/api/economy/exchange/current/overview'
 GAPS = 'Forgemarks', 'Fragments', 'Runes', 'SoulCores', 'Idols', 'LineageSupportGems'    # poe.ninja lists with items that poe2scout has no price for
 # the only servers this program talks to: prices, item icons, new versions, and pictures of items for the crafting window (raw.githubusercontent.com)
-HOSTS = 'pobb.in', 'maxroll.gg', 'api.poe2scout.com', 'web.poecdn.com', 'poe.ninja', 'assets.poe.ninja', 'api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'raw.githubusercontent.com'
+HOSTS = 'pobb.in', 'maxroll.gg', 'api.pob.codes', 'poe2db.tw', 'pastebin.com', 'api.poe2scout.com', 'web.poecdn.com', 'poe.ninja', 'assets.poe.ninja', 'api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'raw.githubusercontent.com'
 MAX_BYTES = 50_000_000
 # the .exe unpacks to a temporary folder, so its cache lives in the user's profile
 DIR = pathlib.Path(os.environ['LOCALAPPDATA'], 'PriceOverlay') if getattr(sys, 'frozen', False) else pathlib.Path(__file__).parents[1] / 'cache'

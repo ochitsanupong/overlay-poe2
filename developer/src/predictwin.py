@@ -2,7 +2,7 @@
 import time
 import tkinter as tk
 
-from tkinter import simpledialog, ttk
+from tkinter import simpledialog
 
 import predict
 import theme
@@ -33,17 +33,15 @@ class Page:
         self.boxes = {}
         for key, name, values, width in (('guess_sort', 'แสดง', SORT, 18), ('guess_price', 'ราคาต่อชิ้น', PRICE, 16)):
             tk.Label(row, text=name, bg=CARD, fg=DIM, font=(FONT, 10)).pack(side='left', padx=(0, 6))
-            b = self.boxes[key] = ttk.Combobox(row, state='readonly', values=list(values), width=width, font=(FONT, 10))
+            b = self.boxes[key] = theme.Combobox(row, state='readonly', values=list(values), width=width, font=(FONT, 10))
             b.set(saved.get(key) if saved.get(key) in values else next(iter(values)))
             b.pack(side='left', padx=(0, 16))
             b.bind('<<ComboboxSelected>>', self.change)
+        theme.help(row, 'ราคาย้อนหลัง 7 วันจาก poe.ninja วัดเป็น divine\n\nช่วง 80% คือช่วงที่ราคาพรุ่งนี้น่าจะตกอยู่ราว 8 ใน 10 ครั้ง\n\nไม่รู้ข่าวแพตช์หรือไกด์ใหม่ที่ทำให้ราคากระโดด\n\nยังไม่หักส่วนต่างซื้อขายและทองที่ใช้แลก')
         self.rows = tk.Frame(frame, bg=BG)
         self.rows.pack(fill='x')
         self.mine = theme.card(frame, padx=14, pady=8)
         self.mine.pack(fill='x', pady=(4, 0))
-        self.foot = tk.Label(frame, bg=BG, fg=DIM, font=(FONT, 9), anchor='w', justify='left', wraplength=980,
-                             text='ราคาย้อนหลัง 7 วันจาก poe.ninja วัดเป็น divine · ช่วง 80% คือช่วงที่ราคาพรุ่งนี้น่าจะตกอยู่ราว 8 ใน 10 ครั้ง · ไม่รู้ข่าวแพตช์หรือไกด์ใหม่ที่ทำให้ราคากระโดด · ยังไม่หักส่วนต่างซื้อขายและทองที่ใช้แลก')
-        self.foot.pack(fill='x', pady=(4, 0))
         self.show()
 
     def change(self, _=None):

@@ -25,7 +25,11 @@ class Window:
     def empty(self):
         self.build()
         self.head.configure(text='ช่วยคราฟต์')
-        self.sub.configure(text='1. ชี้ไอเทมธรรมดา เมจิก หรือแรร์ในเกม   2. กด Ctrl+Alt+C   3. กด F7  แล้วเลือกม็อดที่อยากได้ที่นี่')
+        self.hint()
+
+    def hint(self):
+        way = self.key.strip(' ()') or 'ปุ่ม "อ่านไอเทม"'
+        self.sub.configure(text=f'1. ชี้ไอเทมธรรมดา เมจิก หรือแรร์ในเกม   2. กด Ctrl+Alt+C   3. กด {way} แล้วเลือกม็อดที่อยากได้ที่นี่')
 
     def pictures(self):
         """New pictures came: show them where they belong."""
@@ -60,6 +64,14 @@ class Window:
         self.wants, self.pool = [], self.data.pool(self.item)
         self.show_item()
 
+    key = ''        # ' (F7)', the key that does the same as the button
+
+    def key_name(self):
+        if self.reads.winfo_exists():
+            self.reads.configure(text='อ่านไอเทม' + self.key)
+        if not self.item:
+            self.hint()
+
     def build(self):
         for c in self.w.winfo_children():
             c.destroy()
@@ -68,7 +80,8 @@ class Window:
         top.pack(fill='x', pady=(0, 8))
         self.icon = tk.Label(top, bg=CARD, bd=0)
         self.icon.pack(side='left', padx=(0, 12))
-        theme.Button(top, text='อ่านไอเทม (F7)', command=self.open).pack(side='right')
+        self.reads = theme.Button(top, text='อ่านไอเทม' + self.key, command=self.open)
+        self.reads.pack(side='right')
         self.head = tk.Label(top, bg=CARD, fg=ACCENT, font=(FONT, 14, 'bold'), anchor='w')
         self.head.pack(fill='x')
         self.sub = tk.Label(top, bg=CARD, fg=DIM, font=(FONT, 10), anchor='w', justify='left', wraplength=620)
@@ -119,7 +132,7 @@ class Window:
         self.label('ม็อดที่ออกกับชิ้นนี้ได้ — ดับเบิลคลิกเพื่อเลือก')
         self.find = tk.StringVar(self.w)
         self.find.trace_add('write', lambda *_: self.fill())
-        e = tk.Entry(self.left, textvariable=self.find, bg=CARD, fg=TEXT, insertbackground=ACCENT, relief='flat', font=(FONT, 11), highlightthickness=2, highlightbackground=EDGE, highlightcolor=ACCENT)
+        e = theme.entry(self.left, 11, textvariable=self.find, bg=CARD, fg=TEXT, insertbackground=ACCENT, justify='left')
         e.pack(fill='x', pady=(0, 4), ipady=4)
         both = tk.Frame(self.left, bg=BG)
         both.pack(fill='both', expand=True)
@@ -128,8 +141,9 @@ class Window:
         for col, p in enumerate((1, 0)):
             both.columnconfigure(col, weight=1, uniform='l')
             tk.Label(both, text=craft.SIDE[p], bg=BG, fg=BLUE, font=(FONT, 10, 'bold'), anchor='w').grid(row=0, column=col, sticky='w')
-            b = tk.Listbox(both, bg=CARD, fg=TEXT, font=(FONT, 9), relief='flat', highlightthickness=2, highlightbackground=EDGE, highlightcolor=EDGE, selectbackground=ACCENT, selectforeground=BG, activestyle='none', exportselection=False)
+            b = tk.Listbox(both, bg=CARD, fg=TEXT, font=(FONT, 9), relief='flat', highlightthickness=1, highlightbackground=EDGE, highlightcolor=EDGE, selectbackground=ACCENT, selectforeground=BG, activestyle='none', exportselection=False)
             b.grid(row=1, column=col, sticky='nsew', padx=(0, 4) if col == 0 else (4, 0))
+            theme.round_off(b, 10)
             b.bind('<Double-Button-1>', lambda e, p=p: self.pick(p))
             b.bind('<Return>', lambda e, p=p: self.pick(p))
             self.lists[p] = b, []
@@ -171,7 +185,7 @@ class Window:
             tk.Label(row, text='P' if w.p else 'S', bg=BG, fg=BLUE, font=(FONT, 10, 'bold'), width=2).pack(side='left')
             tiers = sorted(w.family.random or w.family.mods, key=lambda m: -m['l'])
             names = [f'T{i}+ (เลเวล {m["l"]})  {short(m["t"])}' for i, m in enumerate(tiers, 1)]
-            c = ttk.Combobox(row, values=names, state='readonly', font=(FONT, 10))
+            c = theme.Combobox(row, values=names, state='readonly', font=(FONT, 10))
             c.current(tiers.index(w.m))
             c.pack(side='left', fill='x', expand=True)
             c.bind('<<ComboboxSelected>>', lambda e, w=w, c=c, t=tiers: self.tier(w, t[c.current()], c))
@@ -180,7 +194,7 @@ class Window:
         """A card at the top of the plan like the one in the game: the item as it will be, or as it is now."""
         it, big = self.item, self.data.bases[self.item.base]['art']
         mods = planner.keep + planner.trash if done else it.mods
-        c = tk.Frame(self.plan, bg=NIGHT, highlightthickness=2, highlightbackground=ACCENT, padx=12, pady=10)
+        c = theme.round_off(tk.Frame(self.plan, bg=NIGHT, highlightthickness=2, highlightbackground=ACCENT, padx=12, pady=10), 14)
         photo = self.art.get(big, 120, 190, NIGHT)
         tk.Label(c, bg=NIGHT, fg='#cdbfe0', font=(FONT, 9), **({'image': photo} if photo else {'text': 'กำลังโหลดรูป...' if big and self.art.files.get(big, 0) == 0 else 'ไม่มีรูป', 'width': 14, 'height': 7})).pack(side='left', padx=(0, 12))
         side = tk.Frame(c, bg=NIGHT)

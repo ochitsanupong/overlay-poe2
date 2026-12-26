@@ -200,6 +200,8 @@ class Loot:
         self.before, self.most, self.total, self.track = None, None, 0, deque(maxlen=600)       # track: (time, chaos in the bag)
         self.held, self.unsure, self.unread = Counter(), set(), set()       # stacks behind self.most; names not readable when it was set; names not readable now
         self.moved = False      # things may have gone to the stash unseen: fewer of them at the next look is not use
+        self.worth, self.traded, self.skipped = {}, False, []   # chaos of one of each item seen; the Currency Exchange was used since the map; what the last look took for traded
+        self.sure = False       # the last two looks were the same: what is in the bag was taken in
         self.out, self.used = False, []     # looked at in town since the last map; what the last look found to be used up, like see()
 
     def start(self, now, stacks, unknown):
@@ -226,7 +228,9 @@ class Loot:
         for n in unknown:
             now.pop(n, None)
         look = now, stacks
-        same, self.before, self.used = look == self.before, look, []
+        same, self.before, self.used, self.skipped = look == self.before, look, [], []
+        self.worth.update(worth)
+        self.sure = same
         if not same:
             return []
         self.unread = unknown
@@ -242,6 +246,10 @@ class Loot:
             self.unsure.discard(n)
         # compared with the most seen since the last town: a tooltip over an item must not make it new again
         new = [(n, c - self.most[n], worth[n]) for n, c in now.items() if c > self.most[n] and n not in self.unsure]
+        if new and not counting:        # the first look in town: things that came for others of about the same worth were traded, not found
+            paid = sum((c - now[n]) * self.worth.get(n, 0) for n, c in self.most.items() if c > now[n] and n not in unknown)
+            if self.traded or paid >= .7 * sum(c * w for _, c, w in new):
+                self.skipped, new = new, []
         if counting:        # as many stacks as before, but fewer items: used, and not hidden by a tooltip
             self.used = [(n, self.most[n] - c, worth[n]) for n, c in now.items() if c < self.most[n] and stacks[n] == self.held[n]]
         for n, *_ in new + self.used:

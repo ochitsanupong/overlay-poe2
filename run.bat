@@ -1,14 +1,17 @@
 @echo off
-rem Runs the program from its source code, in its own Python environment
+rem Runs the program with a window that shows its messages. The first time it gets Python by itself, see developer\tools\setup.bat
 cd /d "%~dp0developer"
-if not exist .venv\ok (
-  python -m venv .venv || goto fail
-  .venv\Scripts\python -m pip install -r src\requirements.txt || goto fail
-  echo ok> .venv\ok
+if exist .venv\ok (
+  .venv\Scripts\python src\app.py
+  goto end
 )
-.venv\Scripts\python src\app.py
+if not exist python\ok (
+  call tools\setup.bat
+  if not exist python\ok goto end
+)
+python\python.exe src\app.py
+:end
 if not errorlevel 1 exit /b 0
-:fail
 echo.
-echo Could not start. Needs Python 3.12 or newer from python.org, with "Add python.exe to PATH" ticked.
+echo Could not start. Check the internet connection and try again.
 pause

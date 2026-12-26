@@ -44,8 +44,8 @@ AUTO = Content('auto', 'เล่นทั่วไป', (), None, 'บันท
 GUIDES = {
     'normal': ('ทุกบิลด์ และคนที่อยากมีฐานไว้เทียบกับฟาร์มอื่น',
         ('ใช้ Waystone T15 เพราะเงินตราขั้น Greater และ Perfect ไม่ดรอปในแมพที่ต่ำกว่า', 'แมพ 3-5 ม็อดใส่แท็บเล็ตได้ 2 แผ่น ต้องครบ 6 ม็อดถึงใส่ได้ 3 แผ่น', 'ม็อดแมพที่ดี: Item Rarity กับ Monster Effectiveness',
-         'Item Rarity บนตัวราว 100% ช่วยของแพงอื่น ๆ แต่ไม่เพิ่มจำนวนแท็บเล็ตที่ดรอป', 'Atlas: เก็บสายโอกาสดรอป Waystone ก่อน จะได้มีแมพใช้ไม่ขาด'),
-        ('ชุดถูก: ใช้ Orb of Alchemy กับแมพแล้ววิ่งเลย ไม่ต้องใส่แท็บเล็ต', 'เปิดหีบเงินตราทุกใบในแมพ', 'ชุดกลาง: แมพ 5 ม็อด + Irradiated Tablet 2 แผ่น', 'ชุดแพง: แมพ 6 ม็อดที่ Waystone Drop Chance 90% ขึ้นไป + Irradiated 3 แผ่น ฟาร์มแท็บเล็ตไปขาย', 'ของที่ไม่มีราคากลาง เช่น แท็บเล็ต ให้เติมเองที่ "เพิ่มเอง"'),
+         'ใส่ Item Rarity บนตัวให้มากเท่าที่บิลด์ยังไหว ราว 100% กำลังดี', 'Atlas: เน้นมอนสเตอร์แรร์ กับ Item Rarity'),
+        ('ชุดถูก: ใช้ Orb of Alchemy กับแมพแล้ววิ่งเลย ไม่ต้องใส่แท็บเล็ต', 'เปิดหีบเงินตราทุกใบในแมพ', 'ชุดกลาง: แมพ 5 ม็อด + Irradiated Tablet 2 แผ่น', 'ชุดแพง: แมพ 6 ม็อด Item Rarity สูง + Irradiated 3 แผ่น เน้นเงินตราดรอป', 'ฆ่ามอนสเตอร์แรร์ให้ครบทุกตัวก่อนออกจากแมพ'),
         ('Divine Orb', 'Perfect Exalted Orb', 'Greater Exalted Orb', 'Chaos Orb'), ('แมพ 6 ม็อดตายครั้งเดียวจบ บิลด์ยังไม่แข็งให้หยุดที่ 5 ม็อด', 'ยังไม่มีคนวัดกำไรต่อชั่วโมงไว้ ให้ดูตัวเลขของคุณเองในประวัติ'), 'https://www.aoeah.com/news/4955--poe-2-10-atlas-tree--map-farming-strategies-conquerors-of-wraeclast'),
     'expedition': ('บิลด์แข็งที่เล่นแมพม็อดหนัก ๆ สบายแล้ว คนที่วัดตัวเลขใส่ Item Rarity 127% ถ้ามีน้อยกว่าจะได้น้อยลง',
         ('ทำภารกิจ Expedition และเก็บ Expedition Logbook ไว้หลายเล่ม', 'Atlas Master: Doryani เลือก Evolutionary Pressure, Improved Calibration, Volatile Connection, Stitch the Flesh',
@@ -73,8 +73,8 @@ GUIDES = {
         ('เข้าแมพ หา Essence ให้ครบก่อนตีบอส', 'กลุ่มที่ดี: ใช้ Exalted Orb เพื่อเพิ่ม Essence อีกชนิด', 'กลุ่มที่ไม่ดี (เช่น Ice, Flames): ใช้ Vaal Orb ลุ้นเปลี่ยน', 'ของเหลือที่ไม่อยากได้: รวม 3 เป็น 1 ที่โต๊ะ', 'เช็คราคาก่อนขายทุกครั้ง เพราะแต่ละชนิดต่างกันมาก'),
         ('Perfect Essence of Battle', 'Perfect Essence of Command', 'Perfect Essence of Sorcery', 'Essence of Horror'), ('รายได้ส่วนใหญ่ที่วัดได้มาจาก Divine ที่ดรอปเอง จึงขึ้นกับดวงมาก',), 'https://farmofexile.com/poe2/article/essence-farming-while-progressing-the-atlas'),
     'boss': ('บิลด์ดาเมจเป้าเดี่ยวสูง ค่าต้านทานเต็ม และตายน้อย',
-        ('ทำเนื้อเรื่อง Fortress และ Atlas หลักให้จบ เพื่อให้ Citadel โผล่', 'Atlas: เก็บโนดเพิ่ม Waystone จากบอสแมพก่อน จะได้มีแมพใช้ไม่ขาด', 'Atlas Master: Doryani (เผย Citadel) หรือ Jado (หา Lineage Support)', 'แท็บเล็ตเพิ่มโอกาสดรอป Waystone สำหรับแมพทางผ่าน'),
-        ('วิ่งแมพทางผ่าน ฆ่าแค่บอส ไม่เกินราว 2 นาทีต่อแมพ', 'เจอ Citadel หรือ Halls ให้ใช้ Waystone ที่โอกาสดรอปสูง (ห้ามใช้ใบแพงกับแมพที่ตายได้ครั้งเดียว)', 'ขาย Fragment ทันที หรือรวมครบชุดถ้าราคาชุดดีกว่า', 'เช็คราคา Lineage Support ทีละเม็ด อย่าขายเหมา'),
+        ('ทำเนื้อเรื่อง Fortress และ Atlas หลักให้จบ เพื่อให้ Citadel โผล่', 'Atlas Master: Doryani (เผย Citadel) หรือ Jado (หา Lineage Support)', 'แมพทางผ่านใช้ Waystone ใบธรรมดา ไม่ต้องใส่แท็บเล็ต'),
+        ('วิ่งแมพทางผ่าน ฆ่าแค่บอส ไม่เกินราว 2 นาทีต่อแมพ', 'เจอ Citadel หรือ Halls ให้ใช้ Waystone ที่ Item Rarity สูง (ห้ามใช้ใบแพงกับแมพที่ตายได้ครั้งเดียว)', 'ขาย Fragment ทันที หรือรวมครบชุดถ้าราคาชุดดีกว่า', 'เช็คราคา Lineage Support ทีละเม็ด อย่าขายเหมา'),
         ('Ancient Crisis Fragment', 'Weathered Crisis Fragment', 'Origin Spark', 'Breachstone'), ('ตายครั้งเดียวจบ: Patriarch/Matriarch Halls, Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault', 'ตี Arbiter of Ash เพื่อกำไรมักขาดทุน ในรายการล่าสุดติดลบ ขาย Fragment แทนปลอดภัยกว่า'), 'https://dving.net/guides/poe-2-boss-rush-farming-guide'),
     'delirium': ('บิลด์ที่แข็งพอจะดันหมอกลึก ๆ ได้โดยไม่ช้าลง', ('แท็บเล็ต Delirium', 'บิลด์ที่ความเร็วไม่ตกเมื่อมอนสเตอร์แรงขึ้น'), ('เปิดกระจกแล้ววิ่งตามหมอกให้ลึกที่สุดเท่าที่ไหว', 'เก็บ Liquid Emotion กับ Simulacrum Splinter', 'เลือกขาย Splinter หรือรวมไปลง Simulacrum เองถ้าบิลด์ผ่าน'),
         ('Concentrated Liquid Isolation', 'Concentrated Liquid Suffering', 'Potent Liquid Ferocity', 'Concentrated Liquid Fear'), ('คนฟาร์มเยอะ ของอาจล้นตลาด ดูแนวโน้มราคาก่อน', 'ยังไม่มีไกด์ 1.0 ที่วัดกำไรต่อชั่วโมงไว้ ข้อมูลส่วนนี้จึงคร่าวกว่าอันอื่น'), 'https://conquestcapped.com/guides/path-of-exile-2/farming-tier-list/'),
@@ -111,8 +111,8 @@ def bulk(tag):
 
 
 SHOP = {
-    'normal': (Buy('Irradiated Tablet', '3 แผ่น ใช้ได้ 10 แมพ', 'Waystone 30% + Effectiveness 10% ขึ้นไป', Spec('Irradiated Tablet', [('TowerMapDroppedMapsIncrease', 30), ('TowerMonsterEffectiveness1', 10)]), 3, 10),
-               Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', 'Waystone Drop Chance 90% ขึ้นไป', Spec('Waystone', tier=15, props={'drop': 90}), 1)),
+    'normal': (Buy('Irradiated Tablet', '3 แผ่น ใช้ได้ 10 แมพ', 'Effectiveness + (Item Rarity หรือมอนสเตอร์แรร์)', Spec('Irradiated Tablet', [('TowerMonsterEffectiveness1', 10)], also=[('TowerDroppedItemRarityIncrease1', 8), ('TowerRarePackIncrease1', 25), ('TowerMonsterRarityIncrease1', 15)]), 3, 10),
+               Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', 'Item Rarity 30% ขึ้นไป', Spec('Waystone', tier=15, props={'rarity': 30}), 1)),
     'expedition': (Buy('Expedition Logbook', 'ใช้ทีละเล่ม', 'เปิดทางไป Grand Expedition', bulk('expedition-logbook'), 1, 1, .5),
                    Buy('Irradiated Tablet', '1 แผ่น (แมพหลัก)', 'มีม็อดสุ่มเพิ่ม + Effectiveness', Spec('Irradiated Tablet', [('TowerMapAdditionalModifier', None), ('TowerMonsterEffectiveness1', 10)]), 1, 10, .5),
                    Buy('Irradiated Tablet', '2 แผ่น (แมพหลัก)', 'Effectiveness + มอนสเตอร์แรร์', Spec('Irradiated Tablet', [('TowerMonsterEffectiveness1', 10), ('TowerRarePackIncrease1', 25)]), 2, 10, .5),
@@ -135,8 +135,7 @@ SHOP = {
                 Buy('Vaal Orb', 'แมพละ ~2', 'เปลี่ยน Essence ที่ไม่ดี', bulk('vaal'), 2),
                 Buy('Exalted Orb', 'ตามจำนวนกลุ่มที่ดี', 'เพิ่ม Essence อีกชนิด', bulk('exalted'))),
     'boss': (Buy("Kulemak's Invitation", 'รอบละ 1', 'ถ้าจะตี Vessel of Kulemak', bulk('kulemaks-invitation'), 1),
-             Buy('Irradiated Tablet', '3 แผ่น (แมพทางผ่าน)', 'โอกาสดรอป Waystone 30% ขึ้นไป', Spec('Irradiated Tablet', [('TowerMapDroppedMapsIncrease', 30)])),
-             Buy('Waystone (Tier 15)', 'สำหรับ Citadel', 'เลือกใบที่ Drop Chance สูง', Spec('Waystone', tier=15, props={'drop': 50}))),
+             Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', 'Item Rarity 20% ขึ้นไป', Spec('Waystone', tier=15, props={'rarity': 20}), 1)),
     'delirium': (Buy('Delirium Tablet', '3 แผ่น', 'Splinter เพิ่ม 15% ขึ้นไป', Spec('Delirium Tablet', [('TowerDeliriumMonsterSplinterIncrease', 15)]), 3, 10),
                  Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', 'Pack Size 20% ขึ้นไป', Spec('Waystone', tier=15, props={'pack': 20}), 1)),
     'conquerors': (),
@@ -163,13 +162,57 @@ SETS = {
     'breach': ((any3('Breach Tablet'), PLAIN),
                (_s['breach'][0], Buy('Breach Tablet', '3 แผ่น ใช้ได้ 10 แมพ', 'Wombgift 54% ขึ้นไป', Spec('Breach Tablet', [('TowerBreachWombgiftQuantity', 54)]), 3, 10), PLAIN)),
     'essence': (_s['essence'][:1], (_s['essence'][0], _s['essence'][2])),
-    'boss': ((Buy('Irradiated Tablet', '3 แผ่น ใช้ได้ 10 แมพ', 'โอกาสดรอป Waystone 30% ขึ้นไป', _s['boss'][1].spec, 3, 10), Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', 'เลือกใบที่ Drop Chance สูง', _s['boss'][2].spec, 1)), _s['boss'][:1]),
+    'boss': ((PLAIN,), _s['boss'][:1]),
     'delirium': ((any3('Delirium Tablet'), PLAIN), (_s['delirium'][0], PLAIN)),
 }
 
 
+def _irradiated(n, why, must, also=()):
+    return Buy('Irradiated Tablet', f'{n} แผ่น ใช้ได้ 10 แมพ', why, Spec('Irradiated Tablet', must, also=also), n, 10)
+
+
+def _stone(why, **props):
+    return Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', why, Spec('Waystone', tier=15, props=props), 1)
+
+
+_MAPS, _QTY = ('TowerMapDroppedMapsIncrease', 30), ('TowerMonsterEffectiveness1', 10)
+_GOLD, _EXP = ('TowerDroppedGoldIncrease1', 25), ('TowerExperienceGainIncrease1', 12)
+_MANY = (('TowerPackSizeIncrease1', 5), ('TowerMagicPackIncrease1', 30), ('TowerRarePackIncrease1', 25))      # more monsters
+# what to go for in one kind of farm: {farm: ((key, name, in a line, sets or None for SHOP and SETS, guide or None for GUIDES), ...)}; the first is the usual one
+STYLES = {'normal': (
+    ('normal', 'เงินตรา', 'เน้นเงินตราดรอป เก็บง่าย ไม่ต้องขายของจุกจิก', None, None),
+    ('normal:tablet', 'แท็บเล็ตขาย', 'เน้นแท็บเล็ตดรอปแล้วเอาไปขายในเว็บเทรด', (
+        (_irradiated(2, 'จำนวน Waystone 30% ขึ้นไป', [_MAPS]), PLAIN),
+        (_irradiated(3, 'จำนวน Waystone 30% ขึ้นไป', [_MAPS]), _stone('Waystone Drop Chance 60% ขึ้นไป', drop=60)),
+        (_irradiated(3, 'จำนวน Waystone 30% + Effectiveness 10%', [_MAPS, _QTY]), _stone('Waystone Drop Chance 90% ขึ้นไป', drop=90))),
+     ('คนที่ขยันเก็บและตั้งขายของ', ('โอกาสดรอป Waystone ทำให้แท็บเล็ตดรอปเยอะขึ้นด้วย จึงต้องเน้นม็อดนี้ แม้จะซื้อแมพอยู่แล้ว', 'Item Rarity ไม่เพิ่มจำนวนแท็บเล็ตที่ดรอป', 'แมพต้องครบ 6 ม็อดถึงใส่แท็บเล็ตได้ 3 แผ่น'),
+      ('เคลียร์ทั้งแมพ เก็บแท็บเล็ตทุกแผ่น', 'แผ่นที่ม็อดดีขายได้เลย แผ่นที่ม็อดแย่ค่อยสุ่มใหม่', 'แท็บเล็ตไม่มีราคากลาง ให้เติมเองที่ "เพิ่มเอง"'), ('Divine Orb', 'Perfect Exalted Orb', 'Chaos Orb'),
+      ('กำไรขึ้นกับว่าขายออกไหม ถ้าไม่ขยันขายให้เลือกแนวเงินตรา', 'แมพ 6 ม็อดตายครั้งเดียวจบ'), 'https://games.gg/path-of-exile-2/guides/path-of-exile-2-irradiated-tablet-farm-guide/')),
+    ('normal:gold', 'ทอง', 'เน้นทองไว้แลกของกับ NPC', (
+        (_irradiated(1, 'ทอง 25% ขึ้นไป', [_GOLD]), PLAIN),
+        (_irradiated(2, 'ทอง 25% ขึ้นไป', [_GOLD]), PLAIN),
+        (_irradiated(3, 'ทอง 25% + มอนสเตอร์เยอะขึ้น', [_GOLD], _MANY), _stone('Pack Size 20% ขึ้นไป', pack=20))),
+     ('คนที่ทองไม่พอใช้', ('ม็อดทองบนแท็บเล็ตได้ผลกับทองที่ดรอปในแมพ', 'แมพ 3-5 ม็อดใส่แท็บเล็ตได้ 2 แผ่น ต้องครบ 6 ม็อดถึงใส่ได้ 3 แผ่น'), ('เดินเก็บทองให้ทั่วแมพ', 'ทองไม่ถูกคิดเป็นกำไร ดูจำนวนทองต่อแมพได้ในประวัติ'),
+      ('Divine Orb', 'Chaos Orb'), ('กำไรเป็นเงินตราจะน้อยกว่าแนวอื่น',), 'https://www.poe2way.com/db/item/irradiated-tablet/en')),
+    ('normal:exp', 'เลเวล', 'เน้น EXP อัปเลเวลตัวละคร', (
+        (_irradiated(1, 'EXP 12% ขึ้นไป', [_EXP]), PLAIN),
+        (_irradiated(2, 'EXP 12% ขึ้นไป', [_EXP]), PLAIN),
+        (_irradiated(2, 'EXP 12% + มอนสเตอร์เยอะขึ้น', [_EXP], _MANY), _stone('Pack Size 20% ขึ้นไป', pack=20))),
+     ('ตัวละครที่ยังอยากอัปเลเวล', ('เลือกแมพที่ไม่ตาย สำคัญกว่าม็อด EXP', 'แมพ 3-5 ม็อดใส่แท็บเล็ตได้ 2 แผ่น'), ('เคลียร์มอนสเตอร์ให้หมดแมพ', 'ม็อดแมพไหนบิลด์ไม่ไหวให้ข้าม'), ('Divine Orb', 'Chaos Orb'),
+      ('ตายแล้วเสีย EXP ใกล้เลเวลอัปให้เลือกแมพง่ายลง',), 'https://www.poe2way.com/db/item/irradiated-tablet/en')),
+)}
+STYLE = {x[0]: x for its in STYLES.values() for x in its}
+
+
+def named(farm, key):
+    """What a farm is called in the log when it has more than one way: 'แมพปกติ (เงินตรา)'"""
+    return CONTENT[farm].name + (f' ({STYLE[key][1]})' if key in STYLE else '')
+
+
 def sets(farm):
-    """{level: things to buy}"""
+    """{level: things to buy}; farm: key of CONTENT or of STYLE"""
+    if farm in STYLE and STYLE[farm][3]:
+        return dict(zip(LEVELS, STYLE[farm][3]))
     if farm not in SETS:
         return {l: SHOP[farm] for l in LEVELS}
     guide, others = GUIDE.get(farm, 'แพง'), iter(SETS[farm])

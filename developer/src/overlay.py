@@ -20,13 +20,12 @@ from PIL import ImageGrab
 import digits
 import exchange
 import expedition
+import hotkeys
 import match as M
 import stash
 
 TITLE = 'Path of Exile 2'
-HOTKEY, HOTKEY_NAME = 0x75, 'F6'    # virtual key code
-CRAFT_KEY = 0x76                    # F7
-TICK, QUICK = 400, 250              # ms between looks at the screen, and while labels show or the bag is open
+TICK, QUICK, CALM = 400, 250, 600  # CALM: while nothing is shown and things are only recorded; ms between looks at the screen, and while labels show or the bag is open
 # the bag (inventory window), px at 1080 from the RIGHT edge of the game picture: statue at its top (bag.png), first cell, size
 BAG_TOP, BAG_X, BAG_Y, BAG_CELLS = (390, 8), 648.3, 591.6, (12, 5)
 HIGH = '#c44dff'                    # frame of an expensive item
@@ -58,6 +57,16 @@ def game_rect():
     user32.GetClientRect(wintypes.HWND(h), ctypes.byref(r))
     user32.ClientToScreen(wintypes.HWND(h), ctypes.byref(p))
     return (p.x, p.y, r.right, r.bottom) if r.bottom > 400 else None
+
+
+def down(code):
+    return bool(user32.GetAsyncKeyState(code) & 0x8000)
+
+
+def in_front(*titles):
+    buf = ctypes.create_unicode_buffer(64)
+    user32.GetWindowTextW(wintypes.HWND(user32.GetForegroundWindow()), buf, 64)
+    return buf.value in (TITLE, *titles)
 
 
 def running():
@@ -94,7 +103,7 @@ class Reader:
         """items: prices.load(), names: prices.by_name()"""
         self.items = items
         self.book = expedition.Book(names or {})
-        self.tabs = {stash.PART[t]: stash.Tab(items, places, stash.FRAMES_OWN.get(t, stash.FRAMES)) for t, places in stash.LAYOUT.items()}     # {part: Tab}
+        self.tabs = {stash.PART[t]: stash.Tab(items, places, stash.FRAMES_OWN.get(t, stash.FRAMES), t in stash.BUSY) for t, places in stash.LAYOUT.items()}     # {part: Tab}
         self.market = exchange.Exchange(items)
         self.divine, self.exalted = items['Divine Orb']['chaos'], items['Exalted Orb']['chaos']
         self.h = None
@@ -426,6 +435,13 @@ class Bag(Reader):
         return [(gx + (c + w / 2) * self.cell, gy + (r + 1) * self.cell - 1, text, colour, 's') for c, r, w, text, colour in got]
 
 
+def rounded(x0, y0, x1, y1, r):
+    """Points of a box with round corners, for a smooth polygon"""
+    r = min(r, (x1 - x0) / 2, (y1 - y0) / 2)
+    return [v for x, y in ((x0 + r, y0), (x1 - r, y0), (x1, y0), (x1, y0 + r), (x1, y1 - r), (x1, y1), (x1 - r, y1), (x0 + r, y1), (x0, y1), (x0, y1 - r), (x0, y0 + r), (x0, y0))
+            for v in ((x, y) if (x, y) in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)) else (x, y, x, y))]
+
+
 def steady(old, new, near=3):
     """new, with everything that is less than `near` px from its place in old put back there: a tab is found a px or two off at times."""
     out = []
@@ -446,18 +462,23 @@ def cover(k, size):
 class Overlay:
     """The see-through window over the game. `status` says what it is doing, for the control window."""
 
+    on_market = staticmethod(lambda: None)          # called while the list of the Currency Exchange is open
     on_stash = staticmethod(lambda *a: None)        # called with Reader.tab while a special stash tab is open
+    quiet = hidden = False      # quiet: reads and records, but shows nothing over the game; hidden: its window is away
+    note = staticmethod(lambda: None)       # gives (text, colour) for the open bag, or None
+    on_frame = staticmethod(lambda frame: None)     # called with each grab of the game
     on_gold = on_ritual = staticmethod(lambda *a: None)     # called with the gold, and with Reader.offers of the open Favours window
 
     def __init__(self, root):
-        self.reader, self.on, self.shown, self.down, self.next = None, True, None, False, 0
+        self.reader, self.on, self.shown, self.next = None, True, None, 0
         self.status, self.count, self.bag_open = 'nogame', 0, False
         self.least = 0                  # see Reader.hide_below()
         self.stack, self.sums, self.high, self.sound = True, True, 'divine', True     # see Reader.options(); totals; a sound for expensive items in Favours
         self.heard = set()              # items of the Favours window that made it already
         self.parts = {}                 # {'favours' | 'expedition' | 'exchange' | a stash.PART value: False} hides that one
         self.on_bag = self.on_rich = lambda *a: None    # called with Reader.details of the bag at each look, and with new expensive items in Favours
-        self.craft, self.craft_down = None, True    # called for F7; not for a press from before the start
+        self.craft = self.play = None   # called for their key
+        self.keys, self.title = hotkeys.Keys(), root.title()      # keys that count while the game or this program is in front
         self.items, self.area, self.missed = {}, None, False     # {what: canvas ids}, part of the game the window covers, see draw()
         self.root = tk.Toplevel(root)
         self.root.overrideredirect(True)
@@ -466,7 +487,7 @@ class Overlay:
         self.canvas.pack(fill='both', expand=True)
         self.root.geometry('1x1+0+0')
         self.root.update()
-        h = user32.GetAncestor(self.root.winfo_id(), 2)
+        h = self.window = user32.GetAncestor(self.root.winfo_id(), 2)
         # layered, click-through, no taskbar button, never takes focus from the game
         user32.SetWindowLongPtrW(h, -20, user32.GetWindowLongPtrW(h, -20) | 0x80000 | 0x20 | 0x80 | 0x08000000)
         # keep our labels out of the screen grab: a label over an icon hides it, so labels would blink on and off
@@ -478,15 +499,32 @@ class Overlay:
         self.on = not self.on
         self.next = 0
 
-    def loop(self):
-        down = bool(user32.GetAsyncKeyState(HOTKEY) & 0x8000)
-        if down and not self.down:
+    def hush(self, quiet):
+        """Shows nothing over the game any more, or again. The window goes away as a whole: even an empty one over a game costs it time."""
+        self.quiet, self.next = quiet, 0
+        if quiet:
+            self.draw(None, [])
+        if quiet != self.hidden:
+            self.hidden = quiet
+            user32.ShowWindow(wintypes.HWND(self.window), 0 if quiet else 4)       # 4: without taking the focus from the game
+
+    def act(self, action):
+        if action == 'on':
             self.toggle()
-        self.down = down
-        craft = bool(user32.GetAsyncKeyState(CRAFT_KEY) & 0x8000)
-        if craft and not self.craft_down and self.craft:
+        elif action == 'quiet':
+            self.hush(not self.quiet)
+            self.on_quiet(self.quiet)
+        elif action == 'craft' and self.craft:
             self.craft()
-        self.craft_down = craft
+        elif action == 'play' and self.play:
+            self.play()
+
+    on_quiet = staticmethod(lambda quiet: None)     # called when a key changed it
+
+    def loop(self):
+        for action in self.keys.pressed(down):
+            if in_front(self.title):
+                self.act(action)
         if time.monotonic() >= self.next:
             try:
                 self.tick()
@@ -494,7 +532,7 @@ class Overlay:
                 print('screen grab failed:', e)
                 self.status = 'error'
                 self.draw(None, [])
-            self.next = time.monotonic() + (QUICK if self.status == 'show' or self.bag_open else TICK) / 1000
+            self.next = time.monotonic() + (CALM if self.quiet else QUICK if self.status == 'show' or self.bag_open else TICK) / 1000
         self.root.after(40, self.loop)
 
     def tick(self):
@@ -512,7 +550,7 @@ class Overlay:
         grabs = []      # (px to the right, box, reader)
         if self.parts.get('favours', True):
             grabs.append((mid, rd.box(), rd.favours))
-        if self.parts.get('expedition', True):
+        if self.parts.get('expedition', True) and not self.quiet:       # nothing of it is recorded
             grabs += [(o, b.box(), lambda img, b=b: rd.expedition(img, b)) for o, b in zip(dict.fromkeys((left, mid)), rd.books)]
         if rd.stash_box(self.parts):
             grabs.append((left, rd.stash_box(self.parts), lambda img: rd.stash(img, self.parts)))
@@ -526,12 +564,15 @@ class Overlay:
             return cv2.copyMakeBorder(part, 0, high, 0, wide, cv2.BORDER_CONSTANT) if part.size and (high or wide) else part if part.size else np.zeros((b[3] - b[1], b[2] - b[0], 3), np.uint8)
         # one grab for everything: Pillow copies the whole screen each time, however small the part
         frame = np.asarray(ImageGrab.grab((x, y, x + w, y + h), all_screens=True))
+        self.on_frame(frame)
         frames, extra = [], []      # boxes of expensive items; totals
         for o, b, read in grabs:
             labels = [(lx + o, *rest) for lx, *rest in read(look(o, b))]
             if read == rd.favours and rd.looking:
                 self.on_ritual(list(rd.offers), frozenset(rd.final))
             if labels:
+                if any(m.box() == b for m in rd.markets) and b != rd.stash_box(self.parts):
+                    self.on_market()
                 if read == rd.favours:
                     gx, gy, c = o + rd.gx + rd.move[0] * rd.k, rd.gy + rd.move[1] * rd.k, rd.cell
                     found = [(n, p, q, (gx + cx * c, gy + cy * c, cw * c, ch * c)) for n, p, q, (cx, cy, cw, ch) in rd.details]
@@ -557,10 +598,16 @@ class Overlay:
                     self.on_gold(gold)
                 found = [(n, p, q, (fx + w - left, *rest)) for n, p, q, (fx, *rest) in rd.bag.frames()]
                 frames += rd.bag.expensive(found)
+                gx, gy = w - left - BAG_X * rd.k + rd.bag.at[0], BAG_Y * rd.k + rd.bag.at[1]
+                note = self.note()
+                if note:
+                    extra.append((gx + BAG_CELLS[0] * rd.cell, gy - 3 * rd.k, *note, 'se'))
                 if self.sums and found:
-                    gx, gy = w - left - BAG_X * rd.k + rd.bag.at[0], BAG_Y * rd.k + rd.bag.at[1]
                     extra.append(rd.sum_label(found, gx, gy - 3 * rd.k))
         labels = [t for t in labels if t[2]]
+        if self.quiet:
+            self.status, self.count = 'quiet', 0
+            return
         self.status, self.count = 'show' if labels else 'wait', len(labels)
         self.draw((x, y), labels + extra, [f[3] for f in frames])
 
@@ -604,13 +651,13 @@ class Overlay:
             if key[0] == 'frame':
                 x, y, w, h = key[1:]
                 wide = max(2, round(self.reader.cell * .055))
-                self.items[key] = self.canvas.create_rectangle(x + wide, y + wide, x + w - wide, y + h - wide, outline=HIGH, width=wide),
+                self.items[key] = self.canvas.create_polygon(rounded(x + wide, y + wide, x + w - wide, y + h - wide, w * .12), smooth=True, fill='', outline=HIGH, width=wide),
                 self.canvas.tag_lower(self.items[key][0])
             else:
                 x, y, text, colour, anchor = key[1:]
                 n = self.canvas.create_text(x, y, text=text, fill=colour, anchor=anchor, font=('Segoe UI', -size, 'bold'))
                 left, top, right, bottom = self.canvas.bbox(n)
-                back = self.canvas.create_rectangle(left - 2, top + 1, right + 2, bottom, fill='#101014', outline=colour)
+                back = self.canvas.create_polygon(rounded(left - 4, top + 1, right + 4, bottom, size * .4), smooth=True, fill='#101014', outline=colour)
                 self.canvas.tag_raise(n, back)
                 self.items[key] = n, back
         box = self.canvas.bbox('all')

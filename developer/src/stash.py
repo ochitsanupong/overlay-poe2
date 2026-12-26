@@ -17,6 +17,8 @@ TRIES = 6       # best fits tried for each page: rows of places also fit when mo
 Q = .25         # frames are found on a copy this small, at 1080
 FRAMES = .37    # fit of the frames: open tabs gave .40-.50 on grabs, other screens and tabs at most .35
 FRAMES_OWN = {'Expedition': .30, 'Socketable': .33}   # their frames fit worse (.32 and .366 open, at most .27 and .31 elsewhere)
+USUAL = (0, 0), (0, 35), (224, 43), (278, 42)      # shifts of the panel: normal, in a folder, controller UI, and both
+BUSY = {'Currency', 'Breach'}       # so much ornament around the places that the frames cannot be found: the icons at the usual shifts tell
 WIDTH = 1150    # px at 1080 from the left of the game window that the panel can reach (controller UI: about 900)
 # {tab: {item: [centre x, centre y, frame size, page, shown when empty, icon size]}} at 1080, made by tools/stash.py from the game's layout tables
 LAYOUT = json.loads((pathlib.Path(__file__).parent / 'stash.json').read_text(encoding='utf-8'))
@@ -53,8 +55,8 @@ def outline(frames, ox, oy, q):
 
 
 class Tab:
-    def __init__(self, items, places=ABYSS, frames=FRAMES):
-        self.frames = frames
+    def __init__(self, items, places=ABYSS, frames=FRAMES, busy=False):
+        self.frames, self.busy = frames, busy
         self.places = {n: p for n, p in places.items() if n in items}
         self.icons = {n: items[n]['icon'] for n in self.places}
         # a picture of the frames of each page, priced or not, as they show on an empty tab
@@ -105,8 +107,52 @@ class Tab:
             self.found = self.scan(img, shift, spots, fit)
             if self.found:
                 self.shift = shift
-                break
-        return self.found
+                return self.found
+        return self.usual(img) if self.busy else []
+
+    def usual(self, img):
+        """The tab at one of the places where the panel opens, when most owned places hold their own icon."""
+        for shift in dict.fromkeys((self.shift, *USUAL)):
+            for _, full, ox, oy, spots in self.pages:
+                if sum(self.blue(img, p, shift) for p in spots) < 4:
+                    continue
+                here = [p for p in spots if self.has(img, p, shift)]
+                if len(here) < 4 or sum(self.fits(img, p, shift) > 0 for p in here[:5]) < 2:     # cheap: most screens end here
+                    continue
+                near = self.refine(img, full, shift[0] + ox, shift[1] + oy, ox, oy)
+                scores = {at: [self.fits(img, p, at) for p in here[:12]] for at in (near, shift)}
+                at = max(scores, key=lambda a: sum(scores[a]))
+                if sum(s > 0 for s in scores[at]) < max(3, .6 * len(here[:12])):
+                    continue
+                self.shift, here = at, [p for p in spots if self.has(img, p, at)]
+                self.found = [(p[3], (p[0] + at[0]) * self.k, (p[1] + p[2] / 2 + at[1]) * self.k) for p in here]
+                return self.found
+        return []
+
+    def cut(self, img, place, shift):
+        x, y, s, _ = place
+        n = round(s * self.k)
+        left, top = round((x + shift[0] - s / 2) * self.k), round((y + shift[1] - s / 2) * self.k)
+        return (left, top, n) if left >= 0 and top >= 0 and top + n <= img.shape[0] and left + n <= img.shape[1] else None
+
+    def blue(self, img, place, shift):
+        """A few px at the lower right corner of the place, where art seldom reaches, are dark blue: quick."""
+        c = self.cut(img, place, shift)
+        if not c:
+            return False
+        x, y, n = c[0] + round(c[2] * .84), c[1] + round(c[2] * .84), max(2, c[2] // 20)
+        b, g, r = img[y - n:y + n, x - n:x + n].reshape(-1, 3).mean(0)
+        return b > r + 12 and b > g + 8 and b < 110
+
+    def has(self, img, place, shift):
+        c = self.cut(img, place, shift)
+        return bool(c) and bool(owned(img[c[1]:c[1] + c[2], c[0]:c[0] + c[2]]))
+
+    def fits(self, img, place, shift):
+        """How well the place holds its own icon; 0: another one, or none"""
+        c = self.cut(img, place, shift)
+        hit = c and self.matchers[place[2]].match(img, *c[:2])
+        return float(hit[1]) if hit and hit[0] == place[3] else 0
 
     def scan(self, img, shift, spots, fit):
         found, wrong = [], 0

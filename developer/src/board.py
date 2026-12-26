@@ -1,4 +1,5 @@
 """The live part of the window: map and time, loot, price moves of the day, and a running log."""
+import collections
 import time
 import tkinter as tk
 from tkinter import filedialog
@@ -24,6 +25,7 @@ class Board:
         self.journal, self.loot, self.history = journal.Journal(self.say), journal.Loot(), None
         self.town, self.entered = True, 0
         self.next, self.divine, self.started, self.drawn = 0, 0, time.time(), None
+        self.recent = collections.deque(maxlen=5)       # (time, kind, text) of the latest lines
         frame.configure(width=WIDTH)
         frame.columnconfigure(0, weight=1, minsize=WIDTH)
         frame.rowconfigure(5, weight=1)
@@ -121,6 +123,7 @@ class Board:
 
     def say(self, kind, text):
         """A new line at the top."""
+        self.recent.appendleft((time.strftime('%H:%M'), kind, text))
         t = self.log
         t.configure(state='normal')
         t.insert('1.0', text + '\n', kind)
@@ -197,10 +200,20 @@ class Board:
                 self.got(n, new * worth)
             self.say('loot', f'+{c} {self.name(n)}  ({self.text_of(c * worth)})')
 
+        if self.loot.skipped:
+            its = ', '.join(f'{c} {self.name(n)}' for n, c, _ in self.loot.skipped[:4])
+            self.say('note', f'ไม่นับเป็นกำไร เพราะดูเหมือนแลกหรือซื้อมา: {its}')
         for n, c, worth in self.loot.used:
             self.say('area', f'ใช้ไป {c} {self.name(n)}  ({self.text_of(c * worth)})')
             if self.rounds:
                 self.rounds.lost(n, c, worth)
+
+    def market(self):
+        """The Currency Exchange is open. What the bag shows for the first time later on may come from there."""
+        if not self.journal.in_map and not self.loot.out:
+            self.loot.traded = True
+            if self.rounds:
+                self.rounds.purse.out = True        # it costs gold
 
     def rich(self, found):
         for n, chaos, count, _ in found:
@@ -244,6 +257,7 @@ class Board:
             self.entered = time.monotonic()
         self.town = not j.in_map
         if j.in_map:
+            self.loot.traded = False
             self.loot.out = False       # the next look in town shows what this map gave
         v = j.now
         show(self.area, f'{v.name} · เลเวล {v.level}' if v else 'รอเข้าโซนใหม่' if ok else 'ยังไม่ได้อ่าน log')

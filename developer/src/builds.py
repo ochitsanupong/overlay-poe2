@@ -1,6 +1,7 @@
 """Versions of the player's character: numbers out of a Path of Building code or out of the text of a poe.ninja character page. No window code here."""
 import base64
 import json
+import pathlib
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -28,7 +29,8 @@ LINES = {'attributes': ('str', 'dex', 'int'), 'movement speed': ('move',), 'item
 NUMBER = r'[-−+]?\d[\d,]*(?:\.\d+)?\s?[kKmMbB]?'
 VALUES = re.compile(rf'^(?:{NUMBER}|-)(?:%|/s)?(?:\s*/\s*(?:{NUMBER}|-)%?)*$')
 # sites with builds and where they give the code, as in Path of Building's own list
-SITES = ((r'pobb\.in/(?:pob/)?([\w-]+)', 'https://pobb.in/pob/{}'), (r'poe\.ninja/poe2/pob/(?:raw/)?([\w-]+)', 'https://poe.ninja/poe2/pob/raw/{}'), (r'maxroll\.gg/poe2/pob/([\w-]+)', 'https://maxroll.gg/poe2/api/pob/{}'))
+SITES = ((r'pobb\.in/(?:pob/)?([\w-]+)', 'https://pobb.in/pob/{}'), (r'maxroll\.gg/poe2/pob/([\w-]+)', 'https://maxroll.gg/poe2/api/pob/{}'), (r'pob\.codes/b/([\w-]+)', 'https://api.pob.codes/{}/raw'),
+         (r'poe2db\.tw/(?:\w+/)?pob/([\w-]+)', 'https://poe2db.tw/pob/{}/raw'), (r'pastebin\.com/(?:raw/)?(\w+)', 'https://pastebin.com/raw/{}'))      # not poe.ninja: its docs keep builds for its own pages
 PROFILE = re.compile(r'https://poe\.ninja/poe2/(?:profile|builds)/[\w\-./%]+/character/[\w\-%.]+[^\s)]*')
 
 
@@ -153,6 +155,96 @@ def read(text):
     if got and xml:
         got['code'] = re.sub(r'\s', '', text) if xml is not text else ''
     return got
+
+
+# ---- what is in a build, for the comparison
+
+SLOTS = {'Weapon 1': 'อาวุธ 1', 'Weapon 2': 'อาวุธ 2', 'Weapon 1 Swap': 'อาวุธสลับ 1', 'Weapon 2 Swap': 'อาวุธสลับ 2', 'Weapon 1 Set 3': 'อาวุธชุด 3', 'Weapon 2 Set 3': 'อาวุธชุด 3 (มือซ้าย)', 'Helmet': 'หมวก', 'Body Armour': 'เกราะ', 'Gloves': 'ถุงมือ', 'Boots': 'รองเท้า',
+         'Amulet': 'สร้อย', 'Ring 1': 'แหวน 1', 'Ring 2': 'แหวน 2', 'Ring 3': 'แหวน 3', 'Belt': 'เข็มขัด', 'Flask 1': 'ขวด 1', 'Flask 2': 'ขวด 2', 'Charm 1': 'Charm 1', 'Charm 2': 'Charm 2', 'Charm 3': 'Charm 3'}
+NOTABLES = json.loads((pathlib.Path(__file__).parent / 'passives.json').read_text(encoding='utf-8'))     # {node: name} of notables and keystones
+
+
+def rolled(line):
+    """A modifier line as on the item: '{range:0.5}(10-20)% increased Damage' -> '15% increased Damage'"""
+    part = re.search(r'\{range:([\d.]+)\}', line)
+    r = float(part[1]) if part else .5
+
+    def value(m):
+        low, high = float(m[1]), float(m[2])
+        digits = max(len(x.partition('.')[2]) for x in m.groups())
+        return f'{low + (high - low) * r:.{digits}f}'
+    return re.sub(r'\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)', value, re.sub(r'\{[^}]*\}', '', line)).strip()
+
+
+def item(text):
+    """{name, base, rarity, mods} of an item in Path of Building's own format"""
+    lines = [l.strip() for l in (text or '').split('\n') if l.strip()]
+    at = next((i for i, l in enumerate(lines) if l.startswith('Rarity: ')), None)
+    if at is None or at + 1 >= len(lines):
+        return None
+    rarity = lines[at][8:].lower()
+    two = rarity in ('rare', 'unique', 'relic') and at + 2 < len(lines)
+    name, base = lines[at + 1], lines[at + 2] if two else ''
+    start = next((i + 1 for i, l in enumerate(lines) if l.startswith('Implicits: ')), len(lines))
+    return {'name': name, 'base': base, 'rarity': rarity, 'mods': [m for m in map(rolled, lines[start:]) if m]}
+
+
+def chosen(parent, tag, id):
+    """The set that is in use, among several"""
+    sets = parent.findall(tag) if parent is not None else []
+    return next((s for s in sets if s.get('id') == id), sets[0] if sets else parent)
+
+
+def detail(v):
+    """{gear: {slot: item}, jewels: [item], skills: {name: {level, quality, with: other gems}}, nodes: set} from the code of a version, None without one."""
+    xml = unpack(v['code']) if v.get('code') else None
+    try:
+        root = ET.fromstring(xml) if xml else None
+    except ET.ParseError:
+        root = None
+    if root is None:
+        return None
+    all, gear, skills, nodes = {}, {}, {}, set()
+    items = root.find('Items')
+    if items is not None:
+        all = {i.get('id'): item(i.text) for i in items.findall('Item')}
+        for s in chosen(items, 'ItemSet', items.get('activeItemSet')).findall('Slot'):
+            it = all.get(s.get('itemId'))
+            if it and s.get('name') in SLOTS:
+                gear[s.get('name')] = it
+    tree = root.find('Tree')
+    specs = tree.findall('Spec') if tree is not None else []
+    if specs:
+        try:
+            spec = specs[int(tree.get('activeSpec') or 1) - 1]
+        except (IndexError, ValueError):
+            spec = specs[0]
+        nodes = {n for n in (spec.get('nodes') or '').split(',') if n}
+        jewels = [all.get(s.get('itemId')) for s in spec.iter('Socket')]
+    else:
+        jewels = []
+    s = root.find('Skills')
+    if s is not None:
+        for g in chosen(s, 'SkillSet', s.get('activeSkillSet')).findall('Skill'):
+            gems = [x for x in g.findall('Gem') if x.get('nameSpec') and x.get('enabled') != 'false']
+            main = [x for x in gems if 'Support' not in (x.get('skillId') or '') and 'Support' not in (x.get('gemId') or '')]
+            if g.get('enabled') == 'false' or g.get('slot') and len(gems) < 2 or not main:      # skills that a weapon brings
+                continue
+            m = main[0]
+            skills.setdefault(m.get('nameSpec'), {'level': m.get('level') or '', 'quality': m.get('quality') or '0', 'with': [x.get('nameSpec') for x in gems if x is not m]})
+    return {'gear': gear, 'jewels': [j for j in jewels if j], 'skills': skills, 'nodes': nodes}
+
+
+def plain(mod):
+    return re.sub(r'[-+]?\d+(?:\.\d+)?', '#', mod)
+
+
+def differ(a, b):
+    """For two lists of modifier lines: [(line, 'same', 'changed' or 'only')] of each"""
+    def marks(x, y):
+        shapes = {plain(m) for m in y}
+        return [(m, 'same' if m in y else 'changed' if plain(m) in shapes else 'only') for m in x]
+    return marks(a, b), marks(b, a)
 
 
 class Store:

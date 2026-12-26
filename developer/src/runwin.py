@@ -21,7 +21,7 @@ class Rounds:
     def __init__(self, page):
         """page: farmwin.Page. board is set later, with the live numbers; log: the page with the log."""
         self.page, self.board, self.log, self.store = page, None, None, runs.Store()
-        self.ticked, self.checks, self.live, self.drawn = {}, None, None, None
+        self.wait, self.live, self.drawn = None, None, None
         self.last, self.saved = time.monotonic(), 0
         self.purse, self.offers = Purse(), None
         self.playing, self.gone = lambda: False, None       # tells whether the game is open; since when it is not
@@ -51,54 +51,45 @@ class Rounds:
 
     # ---- before the start
 
-    def checklist(self, parent, c, missing):
-        """The checks, and the button that starts. They tick themselves where the program can see it; a click ticks by hand."""
-        tk.Label(parent, text='3. เช็กก่อนเริ่ม', bg=BG, fg=ACCENT, font=(FONT, 14, 'bold')).pack(anchor='w', pady=(8, 4))
-        f = theme.card(parent, padx=14, pady=8)
-        f.pack(fill='x')
-        b, self.checks = self.board, []
-        lines = (
-            ('log', 'โปรแกรมเห็นโซนของคุณ', lambda: bool(b.journal.now), 'ยังไม่เห็น: กด "เลือก log" ทางขวา'),
-            ('price', 'ใส่ราคาครบ', lambda: not missing, f'ยังขาด {len(missing)} อย่าง (ตัวแดงด้านบน)'),
-            ('bag', 'กด i ในเมือง หลังจัดกระเป๋าเสร็จ', lambda: b.loot.most is not None and b.loot.out, 'รอคุณกด i ในเกม'),
-            ('read', 'อ่านจำนวนของได้ทุกกอง', lambda: b.loot.most is not None and not b.loot.unread, 'รอคุณกด i ในเกม'),
-            ('leave', 'จะกด i ค้าง 1 วินาที ก่อนออกแมพ', None, '← ติ๊ก'),
-            ('orb', 'ใช้ orb ในแมพแล้ว จะกด i ก่อนเก็บของต่อ', None, '← ติ๊ก'))
-        box = tk.Frame(f, bg=CARD)
-        box.pack(fill='x')
-        for i, (key, title, auto, hint) in enumerate(lines):      # what the program sees at the left, what to remember at the right
-            r = tk.Frame(box, bg=CARD)
-            r.grid(row=i if i < 4 else i - 4, column=i // 4, sticky='w', pady=1, padx=(0, 24))
-            v = tk.BooleanVar(value=self.ticked.get(key, False))
-            theme.check(r, title, v, lambda key=key, v=v: (self.ticked.__setitem__(key, v.get()), self.look()), size=12).pack(side='left')
-            h = tk.Label(r, text=hint, bg=CARD, fg=DIM, font=(FONT, 11))
-            h.pack(side='left', padx=10)
-            self.checks.append((key, v, auto, h, hint))
-        row = tk.Frame(f, bg=CARD)
-        row.pack(fill='x', pady=(6, 0))
-        self.go = theme.Button(row, text='▶  เริ่มฟาร์ม', command=lambda: self.start(c), size=15, pady=8, padx=34)
+    def starter(self, parent, c):
+        """The button that starts the record of a farm, and whether the bag was taken in. Who only buys things leaves it alone."""
+        f = theme.card(parent, padx=14, pady=10)
+        f.pack(fill='x', pady=(8, 0))
+        busy = self.now if not self.by_itself else None
+        self.go = theme.Button(f, text='▶  เริ่มฟาร์ม', command=lambda: self.start(c), size=15, pady=8, padx=30)
         self.go.pack(side='left')
-        self.wait = tk.Label(row, bg=CARD, fg=DIM, font=(FONT, 11))
-        self.wait.pack(side='left', padx=12)
+        if busy:
+            self.go.configure(state='disabled')
+        w = tk.Frame(f, bg=CARD)
+        w.pack(side='left', padx=14)
+        tk.Label(w, text=f'กำลังฟาร์ม {self.title(busy)} อยู่ จบอันนั้นก่อน' if busy else 'จดกำไรรายแมพ (ไม่บังคับ) · แค่มาซื้อของ ไม่ต้องกด', bg=CARD, fg=GOLD if busy else TEXT, font=(FONT, 12)).pack(anchor='w')
+        self.wait = tk.Label(w, bg=CARD, font=(FONT, 13, 'bold'))
+        self.wait.pack(anchor='w')
         self.look()
 
     def look(self):
-        """Renews the checks."""
-        if not self.checks or not self.go.winfo_exists():
-            self.checks = None
-            return
-        left = 0
-        for key, v, auto, h, hint in self.checks:
-            ok = bool(auto and auto())
-            v.set(ok or self.ticked.get(key, False))
-            left += not v.get()
-            if key == 'read' and self.board.loot.unread:
-                hint = 'เก็บเข้า Stash ก่อน: ' + cut(', '.join(self.name(n) for n in sorted(self.board.loot.unread)), 28)
-            put(h, '✓ ผ่าน' if ok else '✓ ติ๊กเอง' if v.get() and auto else '' if v.get() else hint, GREEN if v.get() else GOLD)
-        busy = self.now if not self.by_itself else None
-        if self.go.enabled != (not left and not busy):
-            self.go.configure(state='disabled' if left or busy else 'normal')
-        put(self.wait, f'กำลังฟาร์ม {self.title(busy)} อยู่ ต้องจบก่อน' if busy else f'เหลืออีก {left} ข้อ' if left else 'พร้อมแล้ว', DIM)
+        if self.wait and self.wait.winfo_exists():
+            put(self.wait, *self.ready())
+
+    def ready(self):
+        """(whether the bag was taken in and a map can be entered, colour)"""
+        j, l = self.board.journal, self.board.loot
+        if not j.now:
+            return 'ยังไม่เห็นโซนในเกม: เข้าเกมก่อน ถ้ายังไม่ขึ้นให้กด "เลือก log" ที่การ์ดแมพ', GOLD
+        if j.in_map:
+            return 'อยู่ในแมพ   →   กด i ก่อนออกจากแมพ', GOLD
+        if l.out and l.most is not None:
+            return '✓ บันทึกกระเป๋าแล้ว   →   พร้อมเข้าแมพ', GREEN
+        return 'กด i 1 ครั้ง ให้บันทึกกระเป๋าก่อนเข้าแมพ', GOLD
+
+    def stamp(self):
+        """The same in short for the open bag in the game, or None while nothing is recorded."""
+        j, l = self.board.journal, self.board.loot
+        if not self.store.going or not j.now:
+            return None
+        if not l.sure or not j.in_map and not l.out:
+            return 'กำลังบันทึก…', GOLD
+        return ('✓ บันทึกแล้ว ออกแมพได้' if j.in_map else '✓ บันทึกแล้ว เข้าแมพได้'), GREEN
 
     # ---- without being told
 
@@ -179,8 +170,8 @@ class Rounds:
         p = self.page
         own = p.own(c)
         cost = [[b.item, own.get(b.key, b.each), p.price(b)] for b in p.things(c)]
-        self.store.begin(c.key, c.name, p.level(c), [x for x in cost if x[1]], p.rates()['divine'])
-        self.ticked, self.last = {}, time.monotonic()
+        self.store.begin(c.key, farm.named(c.key, p.kind(c)), p.level(c), [x for x in cost if x[1]], p.rates()['divine'])
+        self.last = time.monotonic()
         self.board.say('note', f'เริ่มฟาร์ม {self.title(self.now)}')
         self.open()
 
@@ -306,13 +297,9 @@ class Rounds:
         j, l = self.board.journal, self.board.loot
         if not self.now['going']:
             return '❚❚ พักอยู่ ไม่นับของและเวลา   กด "ฟาร์มต่อ" เมื่อพร้อม', DIM
-        if self.unread():
-            return '⚠ อ่านจำนวนไม่ออก เพิ่มเองได้: ' + cut(', '.join(map(self.name, sorted(self.unread()))), 50), RED
-        if j.in_map:
-            return 'อยู่ในแมพ   →   กด i ก่อนออกจากแมพ', GOLD
-        if self.store.live and not l.out:
+        if self.store.live and not j.in_map and not l.out:
             return 'กลับมาแล้ว   →   กด i ก่อนย้ายของเข้า Stash', GOLD
-        return ('✓ นับของแล้ว จัดกระเป๋าได้   →   เข้าแมพต่อไป' if self.store.live else 'พร้อมแล้ว   →   เข้าแมพได้เลย'), GREEN
+        return self.ready()
 
     # ---- the page of the map in progress
 
@@ -351,6 +338,7 @@ class Rounds:
             theme.Button(bar, text='■  จบฟาร์ม', command=self.finish, size=12, pady=5, bg='#a83256').pack(side='right')
         theme.Button(bar, text='❚❚  พักฟาร์ม' if n['going'] else '▶  ฟาร์มต่อ', command=self.pause, size=12, pady=5).pack(side='right', padx=6)
         self.live = {'do': tk.Label(rows, bg=SOFT, font=(FONT, 16, 'bold'), pady=8), 'sum': tk.Label(rows, bg=BG, fg=TEXT, font=(FONT, 12, 'bold'), anchor='w')}
+        theme.round_off(self.live['do'], 12, edge='')
         self.live['do'].pack(fill='x', pady=(0, 8))
         if r:
             self.live.update(self.record(rows, r, self.page.show))
@@ -419,7 +407,10 @@ class Rounds:
         """Boxes for loot that the program could not read, or has no price for."""
         w = tk.Frame(f, bg=CARD)
         w.grid(row=100, column=0, columnspan=2, sticky='ew', pady=(10, 0))
-        tk.Label(w, text='เพิ่มเอง (additional)', bg=CARD, fg=ACCENT, font=(FONT, 12, 'bold')).pack(anchor='w')
+        row = tk.Frame(w, bg=CARD)
+        row.pack(fill='x')
+        tk.Label(row, text='เพิ่มเอง (additional)', bg=CARD, fg=ACCENT, font=(FONT, 12, 'bold')).pack(side='left', padx=(0, 8))
+        theme.help(row, 'พิมพ์ชื่อแล้วกด ▾ เลือก หรือตั้งชื่อเองก็ได้\nเว้นราคาว่าง = ใช้ราคากลาง')
         row = tk.Frame(w, bg=CARD)
         row.pack(fill='x', pady=(2, 0))
         prices = self.page.prices()
@@ -427,7 +418,7 @@ class Rounds:
         for n in prices:
             known[n.lower()] = n
             known.setdefault(self.name(n).lower(), n)
-        a = ttk.Combobox(row, width=24, font=(FONT, 11), values=[])
+        a = theme.Combobox(row, width=24, font=(FONT, 11), values=[])
         a.pack(side='left')
         for text, width in (('จำนวน', 5), ('ชิ้นละ', 7)):
             tk.Label(row, text=text, bg=CARD, fg=DIM, font=(FONT, 11)).pack(side='left', padx=(8, 4))
@@ -436,7 +427,7 @@ class Rounds:
             if width == 5:
                 q = e
         u = units(row, 'c')
-        said = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 10), anchor='w', text='พิมพ์ชื่อแล้วกด ▾ เลือก หรือตั้งชื่อเองก็ได้ · เว้นราคาว่าง = ใช้ราคากลาง')
+        said = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 10), anchor='w')
         said.pack(anchor='w')
         self.draft = a, e       # while something is typed here the page is not drawn again
 
@@ -621,7 +612,8 @@ class Rounds:
         w.pack(fill='x', pady=(6, 0))
         theme.Button(w, text='บันทึก', command=lambda: self.keep(r, same, again), size=12, pady=5, padx=20).pack(side='left')
         theme.Button(w, text='ยกเลิก', command=lambda: (setattr(self, 'editing', None), again()), size=12, pady=5, bg=SOFT, fg=TEXT).pack(side='left', padx=6)
-        self.note = tk.Label(w, text='บรรทัดว่าง = เพิ่มของใหม่ · 0 ชิ้น = เอาออก · แก้จำนวนของที่ได้ทางซ้ายได้', bg=CARD, fg=DIM, font=(FONT, 10))
+        theme.help(w, 'บรรทัดว่าง = เพิ่มของใหม่\n0 ชิ้น = เอาออก\nแก้จำนวนของที่ได้ทางซ้ายได้')
+        self.note = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 10))
         self.note.pack(side='left', padx=6)
 
     def keep(self, r, same, again):
@@ -740,7 +732,7 @@ class Log:
             theme.Button(bar, text=text, command=lambda every=every: self.turn(every), size=13, pady=5, padx=16, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(14 if not every else 6, 0))
         if self.every == 'stash':
             return self.stash_page(bar)
-        tk.Label(bar, text='ทุกแมพที่เล่น ไม่แยกฟาร์ม' if self.every else 'เฉพาะแมพที่กดเริ่มฟาร์ม', bg=BG, fg=DIM, font=(FONT, 11)).pack(side='left', padx=12)
+        theme.help(bar, 'ฟาร์มที่กดเริ่ม: เฉพาะแมพที่กดเริ่มฟาร์ม\nเล่นทั่วไป: ทุกแมพที่เล่น ไม่แยกฟาร์ม สองหน้านี้ไม่เอามารวมกัน\n\n+ ยังขาดราคาบางอย่าง\n* มีของผ่อนที่ยังไม่ได้ดึง', padx=8)
         if not recs:
             tk.Label(self.frame, text='ยังไม่มีบันทึก · เปิดเกมแล้วเข้าแมพ จะจดให้เอง' if self.every else 'ยังไม่มีบันทึก · กด "เริ่มฟาร์ม" ในแท็บฟาร์ม แล้วทุกแมพจะถูกจดไว้ที่นี่', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
@@ -790,7 +782,7 @@ class Log:
         (self.as_cards if cards else self.as_rows)(groups, each, best, shown[self.at:self.at + room])
         foot = tk.Frame(self.frame, bg=BG)
         foot.pack(fill='x', pady=(6, 0))
-        tk.Label(foot, text=f'{self.at + 1}-{min(self.at + room, len(shown))} จาก {len(shown)} แมพ · + ยังขาดราคาบางอย่าง · * มีของผ่อนที่ยังไม่ได้ดึง', bg=BG, fg=DIM, font=(FONT, 11)).pack(side='left')
+        tk.Label(foot, text=f'{self.at + 1}-{min(self.at + room, len(shown))} จาก {len(shown)} แมพ', bg=BG, fg=DIM, font=(FONT, 11)).pack(side='left')
         for text, step, ok in (('เก่ากว่า →', room, self.at + room < len(shown)), ('← ใหม่กว่า', -room, self.at > 0)):
             if ok:
                 theme.Button(foot, text=text, command=lambda step=step: (setattr(self, 'at', self.at + step), self.show()), size=11, pady=4, bg=SOFT, fg=TEXT).pack(side='right', padx=2)
@@ -1049,7 +1041,7 @@ class Log:
         x, its = self.rounds, self.rounds.owed()
         b = self.bar('ของที่ผ่อนค้างใน Ritual')
         tk.Label(b, text=f'{len(its)} ชิ้น รวม {x.money(sum(v for *_, v in its))}', bg=BG, fg=TEXT, font=(FONT, 13, 'bold')).pack(side='left', padx=12)
-        tk.Label(self.frame, text='ถ้าของกลับมาแล้วไม่ซื้อหรือผ่อนต่อ ราคาจะค่อยๆ ขึ้น · ขอบแดงในเกม = ครั้งสุดท้าย ไม่ซื้อหรือผ่อนต่อจะหายไปเลย', bg=BG, fg=DIM, font=(FONT, 12), anchor='w').pack(fill='x', pady=(0, 8))
+        theme.help(b, 'ถ้าของกลับมาแล้วไม่ซื้อหรือผ่อนต่อ ราคาจะค่อยๆ ขึ้น\nขอบแดงในเกม = ครั้งสุดท้าย ไม่ซื้อหรือผ่อนต่อจะหายไปเลย')
         f = theme.card(self.frame, padx=14, pady=8)
         f.pack(fill='x')
         if not its:
@@ -1070,7 +1062,7 @@ class Log:
     def stash_page(self, bar):
         """What the special stash tabs are worth, how that went, and whether it fits the profit of the log."""
         x, w = self.rounds, self.wealth
-        tk.Label(bar, text='จดเองทุกครั้งที่เปิดแท็บพิเศษใน Stash', bg=BG, fg=DIM, font=(FONT, 11)).pack(side='left', padx=12)
+        theme.help(bar, 'จดเองทุกครั้งที่เปิดแท็บพิเศษใน Stash เช่น Currency, Essence, Fragment', padx=8)
         if not w:
             tk.Label(self.frame, text='รอโหลดราคา', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
@@ -1267,7 +1259,7 @@ def number(text):
 
 
 def units(parent, unit, side='left'):
-    u = ttk.Combobox(parent, state='readonly', values=list(farm.UNITS), width=4, font=(FONT, 11))
+    u = theme.Combobox(parent, state='readonly', values=list(farm.UNITS), width=4, font=(FONT, 11))
     u.set(unit)
     u.pack(side=side)
     return u
@@ -1283,6 +1275,6 @@ def cut(text, n):
 
 
 def entry(parent, text, width):
-    e = tk.Entry(parent, width=width, bg='#0a0710', fg=GOLD, insertbackground=GOLD, relief='flat', font=(FONT, 12), justify='center', highlightthickness=1, highlightbackground=EDGE, highlightcolor=ACCENT)
+    e = theme.entry(parent, 12, width=width)
     e.insert(0, text)
     return e

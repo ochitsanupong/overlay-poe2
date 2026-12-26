@@ -1,4 +1,4 @@
-"""The first page: today at a glance, the profit of the last days, which farm pays the player, and a goal. All from the log and the stash; nothing is asked."""
+"""The first page: today at a glance, the profit of the last days, and which farm pays the player. All from the log and the stash; nothing is asked."""
 import math
 import time
 import tkinter as tk
@@ -13,7 +13,6 @@ from theme import ACCENT, BG, CARD, DIM, EDGE, FONT, GOLD, GREEN, RED, SOFT, TEX
 
 SPAN = 14       # days in the chart
 ENOUGH = 10     # maps before an average says anything
-RECENT = 20     # maps that tell how fast a goal comes nearer
 
 
 def ink(v):
@@ -33,6 +32,13 @@ def trust(nets):
     return f'ยังแกว่งมาก วิ่งอีก {"30+" if more > 30 else "~" + str(max(1, math.ceil(more)))} แมพ', GOLD
 
 
+def pillar(c, x0, x1, foot, top, **k):
+    """A bar of the chart with a round end."""
+    r = min((x1 - x0) / 2, 14, abs(top - foot))
+    d = r if top > foot else -r
+    c.create_polygon([x0, foot, x0, foot, x0, top - d, x0, top - d, x0, top, x0 + r, top, x0 + r, top, x1 - r, top, x1 - r, top, x1, top, x1, top - d, x1, top - d, x1, foot, x1, foot], smooth=True, **k)
+
+
 class Dash:
     def __init__(self, frame, rounds, log, begin, open_day):
         """begin(farm, set) opens the start page; open_day(date) the maps of a day, or of all with None"""
@@ -46,11 +52,11 @@ class Dash:
         return len(x.store.past), x.store.live and round(x.store.live.net, 1), w and len(w.d['points']), w and w.d['points'][-1:], round(x.page.rates()['divine'], 1)
 
     def tick(self):
-        """Draws again when something changed, but not under the hands of someone who types."""
+        """Draws again when something changed."""
         t = time.monotonic()
         if t - self.looked > 3:
             self.looked = t
-            if self.state() != self.drawn and not isinstance(self.stage.focus_get(), tk.Entry):
+            if self.state() != self.drawn:
                 self.show()
 
     def show(self):
@@ -61,7 +67,7 @@ class Dash:
         for r in recs:
             by.setdefault(runwin.date(r), []).append(r)
         self.numbers(f, by, today)
-        for left, right in (((self.chart, by, today), (self.goal, recs)), ((self.farms, recs), (self.finds, by.get(today, []))), ((self.latest, recs), None)):
+        for left, right in (((self.chart, by, today), None), ((self.farms, recs), (self.finds, by.get(today, []))), ((self.latest, recs), None)):
             row = tk.Frame(f, bg=BG)
             row.pack(fill='x', pady=(8, 0))
             row.columnconfigure(0, weight=1)
@@ -129,53 +135,11 @@ class Dash:
             if v is None:
                 continue
             y = zero - v * unit
-            c.create_rectangle(m - step * .3, min(y, zero - 2), m + step * .3, max(y, zero + (v < 0) * 2), fill=ink(v), outline='', tags=f'd{i}')
+            pillar(c, m - step * .28, m + step * .28, zero, min(y, zero - 3) if v >= 0 else max(y, zero + 3), fill=ink(v), outline='', tags=f'd{i}')
             c.create_text(m, y - 10 if v >= 0 else y + 10, text=x.signed(v), fill=ink(v), font=(FONT, 10, 'bold'), tags=f'd{i}')
             c.tag_bind(f'd{i}', '<Button-1>', lambda _, d=d: self.open_day(d))
             c.tag_bind(f'd{i}', '<Enter>', lambda _: c.configure(cursor='hand2'))
             c.tag_bind(f'd{i}', '<Leave>', lambda _: c.configure(cursor=''))
-
-    # ---- a goal
-
-    def goal(self, parent, recs):
-        x, w = self.rounds, self.log.wealth
-        g, divine = x.page.settings().get('goal') or {}, x.page.rates()['divine']
-        self.head(parent, 'เป้าหมาย')
-        r = tk.Frame(parent, bg=CARD)
-        r.pack(fill='x')
-        name, much = runwin.entry(r, g.get('name', ''), 16), runwin.entry(r, f'{g["div"]:g}' if g else '', 6)
-        name.configure(justify='left')
-        tk.Label(r, text='อยากได้', bg=CARD, fg=DIM, font=(FONT, 12)).pack(side='left', padx=(0, 6))
-        name.pack(side='left')
-        much.pack(side='left', padx=(6, 4))
-        tk.Label(r, text='div', bg=CARD, fg=DIM, font=(FONT, 12)).pack(side='left')
-
-        def keep(_=None):
-            n = runwin.number(much.get() or '0')
-            if n is None or n < 0:
-                return
-            same = g and g['div'] == n
-            x.page.save_settings(goal={'name': name.get().strip()[:40], 'div': n, 'at': g['at'] if same else time.time()} if n else None)
-            parent.focus_set()
-            self.show()
-        for e in (name, much):
-            e.bind('<Return>', keep)
-        theme.Button(r, text='ตั้ง', command=keep, size=11, pady=3, padx=12).pack(side='right')
-        if not g:
-            tk.Label(parent, text='ใส่ชื่อของกับราคา แล้วจะบอกว่า\nเหลืออีกประมาณกี่แมพ', bg=CARD, fg=DIM, font=(FONT, 12), justify='left').pack(anchor='w', pady=(14, 0))
-            return
-        by_stash = bool(w and w.d['tabs'])
-        have = (w.total(x.page.prices()) if by_stash else sum(r.net for r in recs if r.d['start'] >= g['at'])) / divine
-        part = max(0, min(1, have / g['div']))
-        tk.Label(parent, text=f'{max(0, have):.3g} / {g["div"]:g} div', bg=CARD, fg=GOLD, font=(FONT, 19, 'bold')).pack(anchor='w', pady=(8, 2))
-        c = tk.Canvas(parent, height=14, bg=SOFT, highlightthickness=0)
-        c.pack(fill='x', pady=(0, 6))
-        c.bind('<Configure>', lambda e: (c.delete('all'), c.create_rectangle(0, 0, e.width * part, 14, fill=GREEN if part >= 1 else ACCENT, outline='')))
-        last = [r for r in recs if r.d['count'] == 1][-RECENT:]
-        each = sum(r.net for r in last) / len(last) / divine if last else 0
-        left = g['div'] - have
-        tk.Label(parent, text='ถึงเป้าแล้ว!' if left <= 0 else f'เหลือ {left:.3g} div ≈ {math.ceil(left / each):,} แมพ' if each > 0 else f'เหลือ {left:.3g} div', bg=CARD, fg=GREEN if left <= 0 else TEXT, font=(FONT, 13, 'bold')).pack(anchor='w')
-        tk.Label(parent, text=('นับจากมูลค่าคลัง' if by_stash else 'นับกำไรตั้งแต่ตั้งเป้า') + (f' · คิดจาก {len(last)} แมพล่าสุด' if last and left > 0 else ''), bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
 
     # ---- which farm pays
 
@@ -183,7 +147,7 @@ class Dash:
         x, groups = self.rounds, {}
         for r in recs:
             if r.d['farm'] != farm.AUTO.key:
-                groups.setdefault((r.d['farm'], r.d['set']), []).append(r)
+                groups.setdefault((r.d['farm'], r.d['set'], r.d['name']), []).append(r)
         self.head(parent, 'ฟาร์มไหนคุ้มสำหรับคุณ')
         if not groups:
             tk.Label(parent, text='กดเริ่มฟาร์มในแท็บฟาร์ม แล้วจะเทียบให้จากผลจริงของคุณ', bg=CARD, fg=DIM, font=(FONT, 12)).pack(anchor='w')
