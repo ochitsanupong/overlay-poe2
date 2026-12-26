@@ -1,89 +1,89 @@
 <p align="center"><img src="developer/docs/logo.png" alt="Overlay By CO2 Dev" width="640"></p>
 
-<p align="center"><b>ไทย</b> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="README.th.md">ภาษาไทย</a> · <b>English</b></p>
 
 # Overlay POE2 By CO2 Dev
 
-โปรแกรมคู่หู Path of Exile 2 สำหรับ Windows: แสดงราคาของบนจอเกม และจดผลฟาร์มให้เอง ใช้ได้ทั้งภาษาไทยและอังกฤษ
+A companion for Path of Exile 2 on Windows: shows prices on top of the game and keeps your farming records. The program speaks English and Thai.
 
-[วิธีติดตั้ง](#วิธีติดตั้ง) · [อัปเดต](#อัปเดต) · [ข้อควรรู้](#ข้อควรรู้)
+[Install](#install) · [Updates](#updates) · [Good to know](#good-to-know)
 
-## ทำอะไรได้
-ตัวเลขและชื่อในภาพเป็นข้อมูลตัวอย่าง
+## What it does
+Numbers and names in the pictures are samples
 
-### ราคาบนของในเกม
-<img src="developer/docs/bag.jpg" alt="ราคาบนของในกระเป๋า" width="420">
+### Prices on items in the game
+<img src="developer/docs/bag.jpg" alt="Prices on items in the inventory" width="420">
 
-กด `i` แล้วราคาขึ้นบนของในกระเป๋า ใช้ได้กับ Ritual Favours, แท็บพิเศษใน Stash, สมุด rune Expedition และ Currency Exchange ด้วย
-หน่วยเป็น d / c / ex หรือรูปเหรียญ ไม่อยากเห็นกด `Shift+F6` เพื่อซ่อน โปรแกรมยังจดของให้เหมือนเดิม
+Press `i` and prices appear on the items in your inventory. It also works in Ritual Favours, the special Stash tabs, the Expedition rune book and Currency Exchange.
+Prices are in d / c / ex, or coin pictures. `Shift+F6` hides them; your loot is still recorded.
 
-### แนะนำราคาตอนตั้งขาย
-<img src="developer/docs/sell.jpg" alt="การ์ดแนะนำราคาใต้หน้าต่างตั้งราคา" width="560">
+### Price advice when you list an item
+<img src="developer/docs/en/sell.jpg" alt="Price card under the listing window" width="560">
 
-เปิดหน้าต่างตั้งราคาในเกม แล้วการ์ดจะบอกราคาตลาด ราคาที่ควรตั้ง และราคาถ้าอยากขายไว ใช้กับของขนาด 1 ช่อง โปรแกรมแค่แนะนำ ไม่พิมพ์ให้
+Open the listing window in the game and a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
 
 ### Dashboard
-<img src="developer/docs/dashboard.png" alt="Dashboard" width="800">
+<img src="developer/docs/en/dashboard.png" alt="Dashboard" width="800">
 
-กำไรวันนี้ กราฟ 14 วัน ฟาร์มไหนคุ้มสำหรับคุณ และของแพงที่ได้ บันทึกให้เองตั้งแต่เปิดเกมจนปิดเกม แค่กด `i` ตามที่โปรแกรมบอก
+Profit today, a 14-day chart, which farm pays for you and your best loot. It records from game start to game end; just press `i` when the program says so.
 
-### เตรียมของก่อนฟาร์ม
-<img src="developer/docs/shopping.png" alt="หน้าเตรียมของ" width="800">
+### Prepare a farm
+<img src="developer/docs/en/shopping.png" alt="Shopping page" width="800">
 
-เลือกฟาร์ม ชุดถูก / กลาง / แพง และจำนวนแมพ แล้วบอกว่าต้องซื้ออะไรกี่ใบ ใช้ได้กี่แมพ และแต่ละอย่างตกแมพละเท่าไร มีลิงก์เว็บเทรดที่กรองให้แล้ว และวิธีฟาร์มย่อๆ
+Choose a farm, a cheap / medium / expensive set and how many maps. It shows what to buy, how many, how long each lasts and what it costs per map, with trade links that already have the filters and a short guide.
 
-<img src="developer/docs/piles.png" alt="ใส่ราคาทีละกอง" width="480">
+<img src="developer/docs/en/piles.png" alt="Typing a price for each pile" width="480">
 
-กดที่ราคาแล้วใส่ทีละกองตามที่ซื้อจริง โปรแกรมหารเป็นราคาต่อใบและต้นทุนต่อแมพให้เอง
+Press a price and type what you paid for each pile. The program works out the price of one and the cost per map.
 
-### ราคา Tablet
-<img src="developer/docs/tablets.png" alt="ราคา Tablet ทุกชนิด" width="800">
+### Tablet prices
+<img src="developer/docs/en/tablets.png" alt="Prices of all tablets" width="800">
 
-ราคาทุกชนิด แยก Normal / Magic / Rare อยู่ในหน้าฟาร์ม ปุ่ม "ราคา Tablet"
+Every type as Normal / Magic / Rare: "Tablet prices" in the Farm page.
 
-### โหมดเล่น และจอเล็ก (PiP)
-<img src="developer/docs/play.png" alt="โหมดเล่น" width="800">
+### Play mode and small window (PiP)
+<img src="developer/docs/en/play.png" alt="Play mode" width="800">
 
-หน้าเดียวตัวใหญ่ สำหรับจอที่ 2
+One page with large letters for a second screen.
 
-<img src="developer/docs/pip.png" alt="จอเล็ก (PiP)" width="600">
+<img src="developer/docs/en/pip.png" alt="Small window (PiP)" width="600">
 
-มีจอเดียวก็ใช้จอเล็กได้ อยู่บนเกมเสมอ ลากได้ ปรับความจางและขนาดได้ ล็อกให้คลิกทะลุไปที่เกมได้
+With one screen, use the small window. It stays above the game, can be dragged, faded and resized, and can be locked so that clicks go through to the game.
 
-### เทียบ build
-<img src="developer/docs/compare.png" alt="เทียบ build ของเรากับคนอื่น" width="800">
+### Compare builds
+<img src="developer/docs/en/compare.png" alt="Your build beside another" width="800">
 
-เก็บ build ของตัวเองเป็นเวอร์ชัน แล้วเทียบกับ build คนอื่นได้ ทั้งค่าพลัง ของสวมใส่ สกิล และ Passive
-รับลิงก์ pobb.in, maxroll, pob.codes, poe2db, pastebin หรือโค้ด PoB (จาก poe.ninja ให้คัดลอกโค้ดมาวาง มีวิธีบอกในโปรแกรม)
+Keep versions of your own build and compare them with builds of others: stats, gear, skills and passives.
+Takes links from pobb.in, maxroll, pob.codes, poe2db and pastebin, or a PoB code (from poe.ninja, copy the code; the program shows how).
 
-<img src="developer/docs/tree.png" alt="Passive tree" width="800">
+<img src="developer/docs/en/tree.png" alt="Passive tree" width="800">
 
-ลากและซูม Passive tree ได้ สีฟ้าคือมีเฉพาะเรา สีส้มเฉพาะคนอื่น
+Drag and zoom the passive tree. Blue is only yours, orange only theirs.
 
-### อย่างอื่น
-- **ประวัติ**: ผลของทุกแมพ แยกตามวันและตามฟาร์ม แก้ต้นทุนย้อนหลังได้
-- **มูลค่าคลัง** และ **ของผ่อน Ritual** ที่ยังค้างอยู่
-- **บันทึกการตาย**, **คราฟต์** และ **เก็งราคา**
-- **ปุ่มลัด**: เปลี่ยนเองได้ใน ⚙ ใช้กับคีย์บอร์ดเล็กที่ไม่มีปุ่ม F หรือปุ่มข้างเมาส์ก็ได้
+### More
+- **History**: every map, by day and by farm. Costs can be changed later
+- **Stash value** and **Ritual items you deferred**
+- **Death records**, **crafting help** and **price forecast**
+- **Hotkeys**: change them in ⚙, also for small keyboards without F keys, or use side mouse buttons
 
-## วิธีติดตั้ง
-1. กดปุ่มเขียว **Code → Download ZIP** ในหน้านี้
-2. คลิกขวาที่ไฟล์ แล้วเลือก **Extract All** (แตกไฟล์)
-3. ดับเบิลคลิก `PriceOverlay.exe` แล้วกด **OK**
+## Install
+1. Press the green **Code → Download ZIP** on this page
+2. Right-click the file and choose **Extract All**
+3. Double-click `PriceOverlay.exe` and press **OK**
 
-ไม่ต้องลง Python เอง ครั้งแรกโปรแกรมจะดาวน์โหลด Python จาก python.org มาไว้ในโฟลเดอร์ `developer/python` ให้ ต้องต่อเน็ตและรอสักพัก ใช้ได้กับ Windows 10 ขึ้นไป
-ถ้า Windows ขึ้นหน้าสีฟ้า "Windows protected your PC" เป็นเพราะไฟล์นี้ไม่ได้ซื้อใบรับรอง กด **More info → Run anyway** หรือเปิดด้วย `run.bat` แทน
+You do not need to install Python. The first time, the program downloads it from python.org into `developer/python`, which needs internet and a little time. Windows 10 or later.
+If Windows shows the blue "Windows protected your PC" page, that is because the file has no paid certificate: press **More info → Run anyway**, or open `run.bat` instead.
 
-ตั้งเกมเป็น **Windowed Fullscreen** ส่วนภาษาโปรแกรม ภาษาในเกม จอ และขนาดตัวหนังสือ เลือกได้ใน ⚙
+Set the game to **Windowed Fullscreen**. The first time, the program opens in Thai on a Thai Windows and in English elsewhere. Change it under ⚙ → **Program language** (in Thai: **ภาษาโปรแกรม**), along with the game language, screen and letter size.
 
-## อัปเดต
-เมื่อมีรุ่นใหม่ โปรแกรมจะขึ้นปุ่ม **★ มีเวอร์ชันใหม่** กดแล้วติดตั้งให้เอง ประวัติไม่หาย (อยู่ใน `developer/cache`)
+## Updates
+When there is a new version, a **★ New version** button appears. Press it and it installs by itself. Your records stay (they are in `developer/cache`).
 
-## ข้อควรรู้
-- ดูภาพหน้าจอและอ่านไฟล์ log ของเกมเท่านั้น ไม่อ่านหน่วยความจำเกม ไม่แก้ไฟล์เกม ไม่กดปุ่มแทนผู้เล่น
-- ปรับและลองกับเกมภาษาไทย จอ 3440x1440 เป็นหลัก ภาษาอังกฤษยังไม่ได้ลองครบ
-- ราคาจาก poe2scout.com และ poe.ninja
-- ไม่เกี่ยวข้องกับ Grinding Gear Games
+## Good to know
+- It only looks at the screen and reads the game's log file. It does not read game memory, change game files or press keys for you
+- Tuned and tried mostly with the game in Thai at 3440x1440. With the game in English it is not fully tested
+- Prices from poe2scout.com and poe.ninja
+- Not affiliated with Grinding Gear Games
 
-## ที่มา
-ดัดแปลงจาก [drydream/priceoverlay](https://github.com/drydream/priceoverlay) v1.5.0 (MIT License ดูไฟล์ `LICENSE`) สิ่งที่เปลี่ยนอยู่ใน [MY-CHANGES.md](MY-CHANGES.md)
+## Origin
+Based on [drydream/priceoverlay](https://github.com/drydream/priceoverlay) v1.5.0 (MIT License, see `LICENSE`). Changes are listed in [MY-CHANGES.md](MY-CHANGES.md) (Thai)

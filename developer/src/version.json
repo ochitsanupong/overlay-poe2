@@ -1,12 +1,12 @@
 {
- "version": "2026.12.27.21",
+ "version": "2026.12.27.22",
  "notes": "- ตารางซื้อของบอกต้นทุนต่อแมพของแต่ละอย่าง และใช้ได้กี่แมพ เริ่มที่ 1 แมพ | The shopping table shows what each thing costs per map and how long it lasts, starting at 1 map\n- เศียรราชัน 1 หัวใช้ได้ 5 แมพ (เดิมคิดเป็น 6) | One Head of the King now counts for 5 maps, not 6\n- ใส่ราคาทีละกอง และโปรแกรม 2 ภาษา เลือกใน ⚙ | Prices by the pile, and the program in Thai and English: ⚙",
  "files": {
   "LICENSE": "fef82935abda2afd11396d92ece581679d0cbcd1136f2a27b7bbd409da16ad90",
   "MY-CHANGES.md": "f26c984a85c03d0ad9cfd9498d301e76daf7ee2cac740cf42143d2964368837e",
   "PriceOverlay.exe": "a7b4e4889987c323ec1b1a6c3f34c5aa7dba33d364ef22f64e62cd7090bc353b",
-  "README.en.md": "f4577f830372814ad07476cfe90871bdfaa56a93cb143a5ada45d4f4ab0e70d9",
-  "README.md": "cdde375bae136e3c5a6c0524cad00d14d3e705f3e3b77a27e33afc31728f1d73",
+  "README.md": "2f69ec63ceed314a4caa767b42022a3bd478d18bcfa0cc99d0d5323c8e585152",
+  "README.th.md": "6a072843072b00940a89b3944e9a2efc0dd140935bf665b3c7c1fe9908fbd028",
   "developer/src/PriceOverlay.spec": "b7a7064adbde814aa262f0ad2b26bbeb879314f86512ac4b5ff70f57a17b2b29",
   "developer/src/anchor.png": "1473f37ef281830f1d4736ab8509af076d77cc03171788297c346786e5da3dad",
   "developer/src/app.py": "e8c529441b063e956813370d7792d49bbb14be8df0c201b8d0cdc629fd575194",
