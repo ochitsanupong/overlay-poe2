@@ -52,22 +52,31 @@ class Rounds:
 
     # ---- before the start
 
-    def starter(self, parent, c):
-        """The button that starts the record of a farm, and whether the bag was taken in. Who only buys things leaves it alone."""
-        f = theme.card(parent, padx=14, pady=10)
+    def starter(self, parent, c, cells=(), note=''):
+        """One bar: what the things cost, and the button that starts the record of a farm. Who only buys things leaves that alone.
+        cells: [(number, what it is, colour)]; note: a small line under them"""
+        f = theme.card(parent, padx=18, pady=12)
         f.pack(fill='x', pady=(8, 0))
         busy = self.now if not self.by_itself else None
-        self.go = theme.Button(f, text='▶  เริ่มฟาร์ม', command=lambda: self.start(c), size=15, pady=8, padx=30)
-        self.go.pack(side='left')
+        top = tk.Frame(f, bg=CARD)
+        top.pack(fill='x')
+        for big, small, colour in cells:
+            w = tk.Frame(top, bg=CARD)
+            w.pack(side='left', padx=(0, 40))
+            tk.Label(w, text=big, bg=CARD, fg=colour, font=(FONT, 20, 'bold')).pack(anchor='w')
+            tk.Label(w, text=small, bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
+        self.go = theme.Button(top, text='▶  เริ่มฟาร์ม', command=lambda: self.start(c), size=15, pady=9, padx=30)
+        self.go.pack(side='right')
+        theme.help(top, 'กดเริ่มเมื่ออยากจดกำไรของฟาร์มนี้ แค่มาซื้อของไม่ต้องกด', side='right', padx=10)
         if busy:
             self.go.configure(state='disabled')
         w = tk.Frame(f, bg=CARD)
-        w.pack(side='left', padx=14)
-        tk.Label(w, text=f'กำลังฟาร์ม {self.title(busy)} อยู่ จบอันนั้นก่อน' if busy else 'จดกำไรรายแมพ (ไม่บังคับ) · แค่มาซื้อของ ไม่ต้องกด', bg=CARD, fg=GOLD if busy else TEXT, font=(FONT, 12)).pack(anchor='w')
-        self.wait = tk.Label(w, bg=CARD, font=(FONT, 13, 'bold'))
-        self.wait.pack(anchor='w')
-        self.at = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 10))
-        self.at.pack(anchor='w')
+        w.pack(fill='x', pady=(8, 0))
+        self.wait = tk.Label(w, bg=CARD, font=(FONT, 11, 'bold'))
+        self.wait.pack(side='right')
+        self.at = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 11))
+        self.at.pack(side='right', padx=(0, 10))
+        tk.Label(w, text=f'กำลังฟาร์ม {self.title(busy)} อยู่ จบอันนั้นก่อน' if busy else note, bg=CARD, fg=GOLD if busy else DIM, font=(FONT, 11)).pack(side='left')
         self.look()
 
     def look(self):

@@ -1,4 +1,4 @@
-"""The language of the game: names of items and areas, search texts and item texts go by it. The program itself speaks Thai."""
+"""The language of the game: names of items and areas, search texts and item texts go by it. The language of the program itself: tongue.py."""
 import os
 import pathlib
 import re

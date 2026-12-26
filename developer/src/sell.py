@@ -172,7 +172,7 @@ def card(canvas, x, y, k, what, icon):
     if trend is not None:
         up = f'{"▲" if trend > 0 else "▼"} {abs(trend):.0f}%'
         text(px(40), line, '7 วัน', 15, theme.DIM, bold=False)
-        text(px(86), line, up, 15, theme.GREEN if trend > 0 else theme.RED)
+        text(px(98), line, up, 15, theme.GREEN if trend > 0 else theme.RED)
         text(w - px(14), line, f'{offers:,} ประกาศ' if offers < 10000 else '10,000+ ประกาศ', 15, theme.DIM, 'e', False)
         line += px(LOW)
     if note:

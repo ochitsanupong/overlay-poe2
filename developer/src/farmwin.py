@@ -46,7 +46,7 @@ class Page:
             b.pack(side='left', padx=(0, 16))
             b.bind('<<ComboboxSelected>>', self.change)
         theme.Button(row, text='ดูตัวเลขสดบนเว็บ', command=lambda: webbrowser.open(farm.LIVE), size=9, pady=3, bg=SOFT, fg=TEXT, bold=False).pack(side='right')
-        self.fields, self.takers = {}, []       # {(Buy.key, which): box} of the table; what takes over what was typed there
+        self.piles, self.ticks = None, {}       # the sheet over the page where a price is typed; pictures of the ticks
         if 'dose' not in saved:     # from before 2026.12.27.5
             noted = dict(saved.get('noted', {}))
             dose, ask = farm.moved(saved.get('used', {}), noted)
@@ -117,11 +117,9 @@ class Page:
             self.show()
 
     def show(self):
-        self.take()
         pick = {k: b.get() for k, b in self.boxes.items()}
         ranked = farm.rank(self.data, farm.HARD[pick['farm_hard']], farm.BUDGET[pick['farm_cost']], SORT[pick['farm_sort']], self.mine)
         self.rows = self.stage.fresh()
-        self.fields, self.takers = {}, []
         for i in range(COLUMNS):
             self.rows.columnconfigure(i, weight=0 if self.reading else 1, uniform='' if self.reading else 'cards')
         if not self.reading:
@@ -207,11 +205,12 @@ class Page:
     def price(self, b):
         """Chaos for one: what the player noted from the trade site, else the exchange price."""
         noted = self.settings().get('noted', {}).get(b.key)
-        return (None if noted.get('ask') else noted['chaos']) if noted else self.prices().get(b.item) or farm.tablet((self.data or {}).get('tablets', {}), b)
+        return noted['chaos'] if noted and not noted.get('ask') else self.prices().get(b.item) or farm.tablet((self.data or {}).get('tablets', {}), b)
 
     def least(self, b):
         """The price is that of any tablet of the kind: one with the wanted modifiers costs more"""
-        return 'Tablet' in b.item and not b.plain and b.key not in self.settings().get('noted', {}) and b.item not in self.prices() and self.price(b) is not None
+        noted = self.settings().get('noted', {}).get(b.key)
+        return 'Tablet' in b.item and not b.plain and (not noted or noted.get('ask', False)) and b.item not in self.prices() and self.price(b) is not None
 
     def kind(self, c):
         """Key of the way the farm is done, of farm.STYLES; the farm's own key where there is only one."""
@@ -265,12 +264,12 @@ class Page:
         for l in farm.LEVELS:
             _, each, missing = self.costs(c, 1, l)
             on = l == self.level(c)
-            price = self.exact(each, 2) + ('+' if missing else '') if each else 'ยังไม่มีราคา' if missing else '0c'
-            theme.Button(w, text=f'{l}   {price}/แมพ' if each or not missing else f'{l}   {price}', command=lambda l=l: self.pick_set(c, l), size=size, pady=6, padx=14, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(0, 6))
+            price = self.exact(each, 1 if each >= 10 else 2) if each else '–' if missing else '0c'
+            theme.Button(w, text=f'{l}  {price}', command=lambda l=l: self.pick_set(c, l), size=size, pady=6, padx=14, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(0, 6))
         return w
 
     def note(self, b, chaos, offers=0, **paid):
-        """chaos: for one; paid: pay, unit and got, as they were typed"""
+        """chaos: for one; paid: the piles as they were typed"""
         noted = dict(self.settings().get('noted', {}))
         if chaos is None:
             noted.pop(b.key, None)
@@ -301,8 +300,7 @@ class Page:
         theme.Button(bar, text='← กลับ', command=lambda: self.read(None), size=12, pady=5, bg=SOFT, fg=TEXT).pack(side='left')
         tk.Label(bar, text=c.name, bg=BG, fg=GOLD, font=(FONT, 18, 'bold')).pack(side='left', padx=12)
         which = farm.GUIDE.get(c.key, 'แพง')
-        theme.help(bar, 'เทรด ↗ เปิดเว็บเทรดพร้อมตัวกรองให้แล้ว\nวางราคา: ในเว็บเทรดกด Ctrl+A, Ctrl+C แล้วกลับมากด หรือพิมพ์ราคาเองก็ได้\nregex ใช้วางในช่องค้นหาของคลัง เพื่อหาของที่มีอยู่แล้ว\n\n'
-                   'ใส่ต่อแมพ: ของที่มีอยู่แล้วใส่ 0\n+ คือยังไม่รู้ราคาบางอย่าง\n\n'
+        theme.help(bar, 'เทรด ↗ เปิดเว็บเทรดพร้อมตัวกรองให้แล้ว\nกดที่ราคาหรือที่แถว: ใส่ราคาทีละกองตามที่ซื้อจริง โปรแกรมหารให้เอง\nของที่มีอยู่แล้ว: กดแถวแล้วใส่แมพละ 0\nติ๊กหน้าแถว = ซื้อแล้ว\n\n'
                    + (f'ชุด{which}มาจากไกด์ อีกสองชุดจัดเพิ่มให้' if c.key not in farm.STYLES or self.kind(c) == 'normal:tablet' else 'ชุดจัดให้ตามแนวที่เลือก') + (' · ชุดแพงคิดว่าครึ่งหนึ่งเป็นแมพทางผ่าน' if c.key == 'expedition' else ''))
         facts = ([f'~{c.rate} div/ชม. ตามไกด์'] if c.rate else []) + ([f'ความยาก {c.hard}/5'] if c.hard else [])
         tk.Label(bar, text=' · '.join(facts), bg=BG, fg=DIM, font=(FONT, 12)).pack(side='right')
@@ -320,13 +318,13 @@ class Page:
             return self.rounds.starter(left, c)
         if c.key in farm.STYLES:
             self.kind_buttons(self.choice(left, 'เน้น'), c, lambda k: self.pick_kind(c, k)).pack(side='left')
-        self.set_buttons(self.choice(left, 'ชุด'), c, 13).pack(side='left')
-        r = self.choice(left, 'สำหรับ')
-        for m in MAPS:
-            theme.Button(r, text=f'{m} แมพ', command=lambda m=m: self.set(shop_maps=m), size=13, pady=5, padx=14, bg=theme.ON if m == n else SOFT, fg='#ffffff' if m == n else DIM).pack(side='left', padx=(0, 6))
-        e = entry(r, '' if n in MAPS else str(n), 5)
-        e.pack(side='left', ipady=5, padx=(4, 6))
-        tk.Label(r, text='แมพ', bg=BG, fg=DIM, font=(FONT, 12)).pack(side='left')
+        r = self.choice(left, 'ชุด')
+        self.set_buttons(r, c, 12).pack(side='left')
+        tk.Label(r, text='แมพ', bg=BG, fg=DIM, font=(FONT, 12)).pack(side='right', padx=(6, 0))
+        e = entry(r, '' if n in MAPS else str(n), 4)
+        e.pack(side='right', ipady=4)
+        for m in reversed(MAPS):
+            theme.Button(r, text=str(m), command=lambda m=m: self.set(shop_maps=m), size=12, pady=5, padx=11, bg=theme.ON if m == n else SOFT, fg='#ffffff' if m == n else DIM).pack(side='right', padx=(0, 5))
 
         def typed(_):
             v = e.get().strip()
@@ -336,20 +334,16 @@ class Page:
             e.bind(event, typed)
         whole, rest, unknown, ready = self.table(left, c, things, level, n, league)
         _, each, missing = self.costs(c, 1)
-        more = '+' if missing else ''
-        cells = [(self.exact(whole, 1) + '+' * unknown if whole else '–', f'รวม {n} แมพ', GOLD), (self.exact(each, 2) + more if each or not missing else '–', 'ต้นทุนต่อ 1 แมพ', TEXT),
-                 ('ครบแล้ว' if ready else self.exact(rest, 1) + '+' * unknown if rest else '–', 'ยังต้องซื้ออีก', GREEN if ready else TEXT)]
+        if ready:
+            first = 'ครบแล้ว', f'ซื้อไป {self.exact(whole, 1)}', GREEN
+        else:
+            first = self.exact(rest, 1) if rest else '–', f'ต้องซื้อ สำหรับ {n} แมพ' if rest == whole else f'เหลือซื้อ จาก {self.exact(whole, 1)}', GOLD
+        cells = [first, (self.exact(each, 2) if each or not missing else '–', 'ต้นทุนต่อแมพ', TEXT)]
         if c.key in farm.PACE and not missing and things is farm.SHOP[c.key]:      # the guide measured its own set only
             pace, guide = farm.PACE[c.key]
             net = c.rate - (each / self.rates()['divine'] - guide) * pace
-            cells.append((f'~{net:.0f} div/ชม.', 'กำไรตามไกด์ เมื่อใช้ต้นทุนคุณ', GREEN if net > 0 else RED))
-        top = theme.card(left, padx=14, pady=4)
-        top.pack(fill='x', pady=(8, 0))
-        for i, (big, small, colour) in enumerate(cells):
-            top.columnconfigure(i, weight=1, uniform='c')
-            tk.Label(top, text=big, bg=CARD, fg=colour, font=(FONT, 18, 'bold')).grid(row=0, column=i)
-            tk.Label(top, text=small, bg=CARD, fg=DIM, font=(FONT, 11)).grid(row=1, column=i)
-        self.rounds.starter(left, c)
+            cells.append((f'~{net:.0f} div/ชม.', 'กำไรตามไกด์', GREEN if net > 0 else RED))
+        self.rounds.starter(left, c, cells, f'ยังไม่รวมของที่ไม่มีราคา {unknown} อย่าง' if unknown else 'บางอย่างเป็นราคาเริ่มต้น ม็อดที่ต้องการอาจแพงกว่า' if missing else '')
         self.said = tk.Label(left, bg=BG, fg=TEXT, font=(FONT, 12), justify='left', anchor='w', wraplength=930)      # what came of a pasted price
         self.said.pack(fill='x', pady=(6, 0))
 
@@ -394,173 +388,70 @@ class Page:
             theme.Button(f, text='ยังไม่ส่อง ↗', command=lambda name=name: webbrowser.open(trade.search(league, name, identified=False)), size=11, pady=4, padx=10, bg=SOFT, fg=TEXT).grid(row=r, column=5, sticky='e')
 
     def table(self, left, c, things, level, n, league):
-        """The things with their prices. Gives back (chaos for all, chaos still to spend, True when a price is not known, True when all is bought)."""
-        f = theme.card(left, padx=14, pady=8)
+        """The things to buy, a line each; the one that is open has the boxes under it.
+        Gives back (chaos for all, chaos still to spend, number of things without a price, True when all is bought)."""
+        f = theme.card(left, padx=10, pady=6)
         f.pack(fill='x')
-        for i, (name, w) in enumerate((('', 42), ('ของ', 156), ('ใส่ต่อแมพ', 128), ('ต้องซื้อ', 82), ('ราคา', 214), ('ต้นทุน', 112), ('', 0), ('', 0))):
-            f.columnconfigure(i, minsize=w, weight=1 if i == 1 else 0)
-            tk.Label(f, text=name, bg=CARD, fg=ACCENT, font=(FONT, 11, 'bold')).grid(row=0, column=i, sticky='w', pady=(0, 4))
-
-        def cell(row, column):
-            w = tk.Frame(f, bg=CARD)
-            w.grid(row=row, column=column, sticky='nw', padx=(0, 6), pady=(5, 0))
-            return w
-
-        def line(parent, *its):
-            """Words and boxes beside each other"""
-            r = tk.Frame(parent, bg=CARD)
-            r.pack(anchor='w')
-            for text in its:
-                if isinstance(text, str):
-                    tk.Label(r, text=text, bg=CARD, fg=DIM, font=(FONT, 11)).pack(side='left', padx=1)
-                else:
-                    text(r).pack(side='left', padx=1, ipady=2)
-
-        def box(b, which, text, width, size=12):
-            def make(r):
-                e = self.fields[b.key, which] = theme.entry(r, size, width=width)
-                e.insert(0, text)
-                e.first = text
-                e.bind('<Return>', self.typed)
-                e.bind('<FocusOut>', self.typed)
-                return e
-            return make
-        noted, farm_set = self.settings().get('noted', {}), f'{self.kind(c)}/{level}'
-        whole, rest, unknown, ready = 0, 0, False, True
-        for r, b in enumerate(sorted(things, key=lambda b: not b.n), 1):
-            p, put, lasts, k, word = self.price(b), self.put(c, b), self.lasts(b), noted.get(b.key), b.word
-            many, each, left_over = b.plan(n, put, lasts)
+        f.columnconfigure(2, weight=1)
+        for i, (name, w) in enumerate((('', 34), ('', 48), ('', 0), ('ซื้อ', 96), ('ราคาต่อชิ้น', 128), ('รวม', 92), ('', 84))):
+            f.columnconfigure(i, minsize=w)
+            if name:
+                tk.Label(f, text=name, bg=CARD, fg=DIM, font=(FONT, 11)).grid(row=0, column=i, sticky='e', padx=(0, 12))
+        whole, rest, unknown, ready = 0, 0, 0, True
+        its = sorted(things, key=lambda b: not b.n)
+        for i, b in enumerate(its):
+            r = 1 + i * 2
+            p, word = self.price(b), b.word
+            many = b.plan(n, self.put(c, b), self.lasts(b))[0]
             mark = self.kind(c), level, b.key
-            bought = mark in self.bought
+            bought, least = mark in self.bought, self.least(b)
             if many:
                 whole += (p or 0) * many
                 rest += 0 if bought else (p or 0) * many
-                unknown |= p is None or self.least(b)
+                unknown += p is None
                 ready &= bought
-            ink = DIM if bought or not put and b.n else TEXT
-            f.rowconfigure(r, minsize=74)
-            self.picture(f, b.item, 36).grid(row=r, column=0, sticky='nw', pady=(6, 0))
-            w = cell(r, 1)
-            tk.Label(w, text=self.thai.get(b.item, b.item), bg=CARD, fg=ink, font=(FONT, 12, 'bold'), justify='left', wraplength=156).pack(anchor='w')
-            tk.Label(w, text=b.why if b.n else 'มีไว้เผื่อ · ' + b.why, bg=CARD, fg=DIM, font=(FONT, 11), justify='left', wraplength=156).pack(anchor='w')
-            w = cell(r, 2)
-            line(w, box(b, 'put', f'{put:g}', 3), word)
-            line(w, f'1 {word}ใช้{"ซ้ำ" if lasts > 1 else ""}ได้', box(b, 'lasts', f'{lasts:g}', 3, 9), 'แมพ')
-            if b.share < 1:
-                tk.Label(w, text=f'ใส่ 1 ใน {1 / b.share:g} แมพ', bg=CARD, fg=DIM, font=(FONT, 10)).pack(anchor='w', padx=2)
-            w = cell(r, 3)
-            tk.Label(w, text=f'ซื้อ {many} {word}' if many else '–', bg=CARD, fg=GOLD if many and not bought else DIM, font=(FONT, 13, 'bold')).pack(anchor='w', pady=(2, 0))
-            if left_over:
-                tk.Label(w, text=f'เหลือใช้ได้อีก\n{left_over} แมพ', bg=CARD, fg=DIM, font=(FONT, 10), justify='left').pack(anchor='w')
-            w = cell(r, 4)
-            pay, unit = (k['pay'], k['unit']) if k and 'pay' in k and not k.get('ask') else farm.split(p, self.rates())
-            got = k.get('got', 1) if k and not k.get('ask') else 1
-
-            def units(parent, b=b, unit=unit):
-                y = self.fields[b.key, 'unit'] = theme.Combobox(parent, state='readonly', values=list(farm.UNITS), width=3, font=(FONT, 11))
-                y.set(unit)
-                y.bind('<<ComboboxSelected>>', self.typed)
-                return y
-            line(w, 'จ่าย', box(b, 'pay', pay, 4), units, 'ได้', box(b, 'got', f'{got:g}', 3), word)
-            self.takers.append(lambda b=b, was=(f'{put:g}', f'{lasts:g}', pay, unit, f'{got:g}'): self.taken(farm_set, b, was))
-            old = k and time.time() - k['time'] > 12 * 3600
-            if k and k.get('ask'):
-                say, colour = f'⚠ ราคาเดิม {farm.split(k["chaos"], self.rates())[0]}{farm.split(k["chaos"], self.rates())[1]} หารไว้แล้ว ให้กรอกใหม่', RED
-            elif p is None:
-                say, colour = 'ยังไม่มีราคา', RED
-            else:
-                say, colour = f'{"⚠ " if old else ""}= {word}ละ {p:.3g}c' + ('  ✕' if k else ' · ขั้นต่ำ ยังไม่เลือกม็อด' if self.least(b) else ' · ราคากลาง'), RED if old else GOLD if not k and self.least(b) else DIM
-            z = tk.Label(w, text=say, bg=CARD, fg=colour, font=(FONT, 10))
-            z.pack(anchor='w', padx=2)
-            if k and not k.get('ask'):       # a click takes the noted price away
-                z.configure(cursor='hand2')
-                z.bind('<Button-1>', lambda _, b=b: self.forget(b))
-            w = cell(r, 5)
-            known = p is not None and many
-            tk.Label(w, text=f'ตกแมพละ {self.exact(p * each, 2)}' if known else '–', bg=CARD, fg=ink if known else DIM, font=(FONT, 12, 'bold')).pack(anchor='w', pady=(2, 0))
-            if known:
-                tk.Label(w, text=f'ซื้อรวม {self.exact(p * many, 1)}', bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
-            w = tk.Frame(f, bg=CARD)
-            w.grid(row=r, column=6, sticky='ne', pady=(5, 0))
-            its = [theme.Button(w, text='เทรด ↗', command=lambda b=b: webbrowser.open(b.find(league)), size=10, pady=3, padx=8),
-                   theme.Button(w, text='วางราคา', command=lambda b=b: self.paste(b), size=10, pady=3, padx=8, bg=SOFT, fg=TEXT, bold=False)]
-            if b.spec:
-                its.append(copy_button(w, 'regex', lambda b=b: b.spec.regex(self.labels()), done='✓', size=10, pady=3, padx=8))
+            ink = DIM if bought or not many else TEXT
+            tk.Frame(f, bg=theme.EDGE, height=1).grid(row=r, column=0, columnspan=7, sticky='ew')
+            f.rowconfigure(r + 1, minsize=56)
             if many:
-                its.append(theme.Button(w, text='✓ ซื้อแล้ว' if bought else 'ซื้อแล้ว', command=lambda mark=mark: (self.bought.symmetric_difference_update({mark}), self.show()), size=10, pady=3, padx=8, bg='#2f7d5f' if bought else SOFT, fg='#ffffff' if bought else TEXT, bold=False))
-            for i, x in enumerate(its):
-                x.grid(row=i // 2, column=i % 2, sticky='ew', padx=(0, 4), pady=(0, 4))
+                w = tk.Label(f, image=self.tick(bought), bg=CARD, bd=0, cursor='hand2')
+                w.grid(row=r + 1, column=0)
+                w.bind('<Button-1>', lambda _, mark=mark: (self.bought.symmetric_difference_update({mark}), self.show()))
+            parts = [self.picture(f, b.item, 36)]
+            parts[0].grid(row=r + 1, column=1, sticky='w')
+            w = tk.Frame(f, bg=CARD)
+            w.grid(row=r + 1, column=2, sticky='ew')
+            parts += [w, tk.Label(w, text=runwin.cut(self.thai.get(b.item, b.item), 30), bg=CARD, fg=ink, font=(FONT, 13, 'bold')), tk.Label(w, text=runwin.cut(b.why, 56), bg=CARD, fg=DIM, font=(FONT, 11))]
+            for x in parts[2:]:
+                x.pack(anchor='w')
+            if p is None:
+                cost, colour = 'ใส่ราคา', RED if many else DIM
+            else:
+                cost, colour = ('เริ่ม ' if least else '') + self.one(p), GOLD if least and not bought else ink
+            for column, text, colour, size in ((3, f'{many} {word}' if many else 'มีเผื่อไว้', ink, 13), (5, self.exact(p * many, 1) if p is not None and many else '', ink, 13)):
+                x = tk.Label(f, text=text, bg=CARD, fg=colour, font=(FONT, size, 'bold'))
+                x.grid(row=r + 1, column=column, sticky='e', padx=(0, 12))
+                parts.append(x)
+            theme.Button(f, text='เทรด ↗', command=lambda b=b: webbrowser.open(b.find(league)), size=11, pady=4, padx=12).grid(row=r + 1, column=6)
+            theme.Button(f, text=cost, command=lambda b=b: self.open_row(c, b), size=12, pady=4, padx=12, bg=SOFT, fg=colour).grid(row=r + 1, column=4, sticky='e', padx=(0, 12))
+            for x in parts:
+                x.configure(cursor='hand2')
+                x.bind('<Button-1>', lambda _, b=b: self.open_row(c, b))
         return whole, rest, unknown, ready and whole > 0
 
-    def typed(self, _=None):
-        """Something in the table was changed: takes it over when the focus is where it goes next, and keeps it there."""
-        self.frame.after(60, self.renew)
+    def tick(self, on):
+        if on not in self.ticks:
+            self.ticks[on] = theme.tick(22, on, CARD)
+        return self.ticks[on]
 
-    def renew(self):
-        try:
-            now = self.frame.focus_get()
-        except KeyError:        # the list of units is open: later
-            return
-        at = next((k for k, w in self.fields.items() if w is now), None)
-        going = at and hasattr(now, 'first') and now.get() != now.first     # already typing in the next one
-        if not self.take():
-            return
-        self.show()
-        if at in self.fields:
-            self.fields[at].focus_set()
-            self.fields[at].icursor('end') if going else self.fields[at].selection_range(0, 'end')
+    def one(self, chaos):
+        """The price of one: 0.8c, 55c or 1.2d"""
+        d = self.rates()['divine']
+        return f'{chaos / d:.3g}d' if chaos >= d else f'{chaos:.2g}c' if chaos < 10 else f'{chaos:.0f}c'
 
-    def take(self):
-        """Takes over what was typed in the table; True when there was something."""
-        takers, self.takers = self.takers, []
-        changed = [f() for f in takers]
-        if not any(changed):
-            self.takers = takers
-        return any(changed)
-
-    def taken(self, farm_set, b, was):
-        its = [self.fields.get((b.key, x)) for x in ('put', 'lasts', 'pay', 'unit', 'got')]
-        if not all(w and w.winfo_exists() for w in its):
-            return False
-        now = tuple(w.get().strip().replace(',', '.') for w in its)
-        if now == was:
-            return False
-        put, lasts, pay, unit, got = now
-        s = self.settings()
-        if put != was[0] and put.isdecimal() and int(put) <= 100:
-            dose = dict(s.get('dose', {}))
-            dose[farm_set] = {**dose.get(farm_set, {}), b.key: int(put)}
-            self.save_settings(dose=dose)
-        if lasts != was[1] and lasts.isdecimal() and 1 <= int(lasts) <= 1000:
-            self.save_settings(lasts={**s.get('lasts', {}), b.key: int(lasts)})
-        if now[2:] != was[2:]:
-            n, many = runwin.number(pay), runwin.number(got)
-            if not pay and was[2]:
-                self.note(b, None)
-            elif n and n > 0 and many and many > 0:
-                self.note(b, n * (1 if unit == 'c' else self.rates()[farm.UNITS[unit]]) / many, pay=pay, unit=unit, got=many)
-        return True
-
-    def forget(self, b):
-        self.take()
-        self.note(b, None)
-        self.fields = {}
-        self.show()
-
-    def paste(self, b):
-        """Prices out of the page of the trade site that the player copied."""
-        try:
-            text = self.frame.clipboard_get()
-        except tk.TclError:
-            text = ''
-        chaos, n = farm.read_prices(text, self.rates())
-        if chaos is None:
-            self.said.configure(text=f'อ่านราคาไม่ได้ (เจอ {n} ประกาศ ต้องมีอย่างน้อย 3) ลองรอให้ผลค้นหาขึ้นครบ แล้ว Ctrl+A, Ctrl+C ในหน้าเว็บอีกครั้ง หรือพิมพ์ราคาเอง', fg=RED)
-            return
-        self.take()
-        self.note(b, chaos, n)
-        self.show()
-        self.said.configure(text=f'{self.thai.get(b.item, b.item)}: ใช้ราคากลางของ 10 ประกาศที่ถูกสุด = {self.text_of(chaos)} (อ่านได้ {n} ประกาศ)', fg=GREEN)
+    def open_row(self, c, b):
+        if not (self.piles and self.piles.winfo_exists()):
+            self.piles = Piles(self, c, b)
 
     def by_itself(self):
         """The record that needs no start: on or off, what it does, and what a map costs."""
@@ -621,6 +512,218 @@ class Page:
                     if x is not w:
                         bind(x)
         bind(f)
+
+
+class Piles(tk.Frame):
+    """The sheet over the page for one thing to buy: what was paid for every pile, as it was bought, and how a map uses it.
+    The program works out the price of one and what a map costs."""
+
+    def __init__(self, page, c, b):
+        root = page.frame.winfo_toplevel()
+        self.page, self.b, self.farm_set = page, b, f'{page.kind(c)}/{page.level(c)}'
+        self.shade = theme.shade(root)
+        super().__init__(root, bg=CARD, padx=26, pady=20, highlightthickness=1, highlightbackground=theme.EDGE, highlightcolor=theme.EDGE)
+        noted, self.put, self.lasts = page.settings().get('noted', {}).get(b.key), page.put(c, b), page.lasts(b)
+        self.many = b.plan(page.maps(), self.put, self.lasts)[0]
+        top = tk.Frame(self, bg=CARD)
+        top.pack(fill='x')
+        page.picture(top, b.item, 48).pack(side='left', padx=(0, 14))
+        w = tk.Frame(top, bg=CARD)
+        w.pack(side='left')
+        tk.Label(w, text=page.thai.get(b.item, b.item), bg=CARD, fg=TEXT, font=(FONT, 17, 'bold')).pack(anchor='w')
+        tk.Label(w, text=b.why, bg=CARD, fg=DIM, font=(FONT, 12)).pack(anchor='w')
+        theme.Button(top, text='✕', command=self.close, size=12, pady=4, padx=11, bg=SOFT, fg=TEXT).pack(side='right', anchor='n', padx=(30, 0))
+        tk.Label(self, text='ซื้อมากองละเท่าไร', bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(anchor='w', pady=(16, 4))
+        self.box = tk.Frame(self, bg=CARD)
+        self.box.pack(fill='x')
+        self.rows = []          # (number, price, unit, frame, its title) of every pile
+        kept = self.kept(noted)
+        for got, pay, unit in kept or [('1' if 'Tablet' in b.item else f'{max(self.many, 1)}', '', 'c')] * (min(max(self.put, 1), 3) if 'Tablet' in b.item else 1):
+            self.pile(got, pay, unit)
+        r = tk.Frame(self, bg=CARD)
+        r.pack(fill='x', pady=(6, 0))
+        theme.Button(r, text='+ เพิ่มกอง', command=self.more, size=12, pady=5, padx=14, bg=SOFT, fg=TEXT).pack(side='left')
+        theme.Button(r, text='วางราคาจากเว็บเทรด', command=self.paste, size=12, pady=5, padx=14, bg=SOFT, fg=TEXT, bold=False).pack(side='left', padx=8)
+        self.said = tk.Label(self, bg=CARD, fg=DIM, font=(FONT, 11), wraplength=560, justify='left')
+        self.said.pack(anchor='w', pady=(6, 0))
+        p = page.price(b)
+        if noted and noted.get('ask'):
+            self.said.configure(text='ราคาที่เคยใส่หารต่อแมพไว้แล้ว ใส่ใหม่เป็นราคาที่ซื้อจริงทั้งกอง', fg=GOLD)
+        elif not noted and p is not None:
+            self.said.configure(text=f'ตอนนี้ใช้{"ราคาเริ่มต้น ยังไม่เลือกม็อด" if page.least(b) else "ราคากลาง"} {page.one(p)}')
+        tk.Label(self, text='ใช้ยังไง', bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(anchor='w', pady=(12, 4))
+        r = tk.Frame(self, bg=CARD)
+        r.pack(fill='x')
+        self.uses = []
+        for before, value, after in (('ใส่แมพละ', self.put, b.word), ('1 อันใช้ได้', self.lasts, 'แมพ')):
+            self.word(r, before)
+            self.uses.append(self.entry(r, f'{value:g}', 5))
+            self.word(r, after, (0, 28))
+        if b.share < 1:
+            self.word(r, f'ใส่ 1 ใน {1 / b.share:g} แมพ')
+        f = tk.Frame(self, bg='#22212b', padx=20, pady=12)
+        f.pack(fill='x', pady=(18, 0))
+        theme.round_off(f, 12, CARD, edge='')
+        self.sums = []
+        for i in range(3):
+            f.columnconfigure(i, weight=1, uniform='sum')
+            its = [tk.Label(f, bg=f['bg'], fg=GOLD if i == 2 else TEXT, font=(FONT, 19, 'bold')), tk.Label(f, bg=f['bg'], fg=DIM, font=(FONT, 11))]
+            for at, x in enumerate(its):
+                x.grid(row=at, column=i)
+            self.sums.append(its)
+        r = tk.Frame(self, bg=CARD)
+        r.pack(fill='x', pady=(18, 0))
+        theme.Button(r, text='บันทึก', command=self.save, size=14, pady=8, padx=34).pack(side='right')
+        theme.Button(r, text='ยกเลิก', command=self.close, size=13, pady=8, padx=18, bg=SOFT, fg=TEXT, bold=False).pack(side='right', padx=8)
+        if noted:
+            theme.Button(r, text='ล้างราคา', command=self.forget, size=11, pady=6, padx=12, bg=SOFT, fg=TEXT, bold=False).pack(side='left', padx=(0, 6))
+        if b.spec:
+            copy_button(r, 'คัดลอก regex', lambda: b.spec.regex(page.labels()), size=11, pady=6, padx=12).pack(side='left')
+        theme.round_off(self, 16, BG)
+        self.count()
+        self.shade.bind('<Button-1>', lambda _: self.close())
+        self.place(relx=.5, rely=.47, anchor='center')
+        self.lift()
+        first = next((x[1] for x in self.rows if not x[1].get()), self.rows[0][1])
+        first.focus_force()
+        first.selection_range(0, 'end')
+
+    @staticmethod
+    def kept(noted):
+        """The piles as they were typed: [(number, price, unit)]"""
+        if not noted or noted.get('ask'):
+            return []
+        if noted.get('piles'):
+            return [tuple(x) for x in noted['piles']]
+        if 'pay' in noted:      # from before 2026.12.27.15
+            return [(f'{noted.get("got", 1):g}', noted['pay'], noted['unit'])]
+        return [('1', f'{noted["chaos"]:.3g}', 'c')]
+
+    def word(self, parent, text, padx=0):
+        w = tk.Label(parent, text=text, bg=CARD, fg=TEXT, font=(FONT, 13))
+        w.pack(side='left', padx=padx)
+        return w
+
+    def entry(self, parent, text, width):
+        e = theme.entry(parent, 14, width=width)
+        e.insert(0, text)
+        e.pack(side='left', padx=8, ipady=5)
+        e.bind('<KeyRelease>', self.count)
+        e.bind('<Return>', lambda _: self.save())
+        e.bind('<Escape>', lambda _: self.close())
+        return e
+
+    def pile(self, got, pay, unit):
+        r = tk.Frame(self.box, bg=CARD)
+        r.pack(fill='x', pady=3)
+        name = self.word(r, '')
+        name.configure(fg=DIM, width=8, anchor='w')
+        number = self.entry(r, got, 5)
+        self.word(r, self.b.word, (0, 18))
+        self.word(r, 'ทั้งกองจ่าย')
+        price = self.entry(r, pay, 8)
+        units = theme.Combobox(r, state='readonly', values=list(farm.UNITS), width=3, font=(FONT, 13))
+        units.set(unit)
+        units.bind('<<ComboboxSelected>>', self.count)
+        units.pack(side='left')
+        row = number, price, units, r, name
+        theme.Button(r, text='✕', command=lambda: self.drop(row), size=10, pady=3, padx=9, bg=CARD, fg=DIM).pack(side='left', padx=(12, 0))
+        self.rows.append(row)
+        self.names()
+
+    def names(self):
+        for i, x in enumerate(self.rows, 1):
+            x[4].configure(text=f'กองที่ {i}')
+
+    def more(self):
+        got, _, unit = (x.get() for x in self.rows[-1][:3])
+        if len(self.rows) < 8:
+            self.pile(got, '', unit)
+            self.rows[-1][1].focus_set()
+
+    def drop(self, row):
+        if len(self.rows) == 1:
+            row[1].delete(0, 'end')
+        else:
+            self.rows.remove(row)
+            row[3].destroy()
+            self.names()
+        self.count()
+
+    def typed(self):
+        """([(number, price, unit)] of the piles with a price, the price of one or None)"""
+        its, chaos, all_ = [], 0, 0
+        for got, pay, unit, *_ in self.rows:
+            many, paid = (runwin.number(x.get().strip().replace(',', '.')) for x in (got, pay))
+            if many and many > 0 and paid is not None and paid >= 0 and pay.get().strip():
+                its.append((f'{many:g}', f'{paid:g}', unit.get()))
+                chaos += paid * (1 if unit.get() == 'c' else self.page.rates()[farm.UNITS[unit.get()]])
+                all_ += many
+        return its, chaos / all_ if all_ else None
+
+    def usage(self):
+        put, lasts = (x.get().strip() for x in self.uses)
+        return int(put) if put.isdecimal() and int(put) <= 100 else self.put, int(lasts) if lasts.isdecimal() and 1 <= int(lasts) <= 1000 else self.lasts
+
+    def count(self, _=None):
+        page, b, n = self.page, self.b, self.page.maps()
+        its, p = self.typed()
+        if p is None:
+            p = page.price(b)
+        many, each, _ = b.plan(n, *self.usage())
+        show = lambda x, digits: page.exact(x, digits) if p is not None else '–'
+        for (big, small), text, what in zip(self.sums, (page.one(p) if p is not None else '–', show((p or 0) * many, 1), show((p or 0) * each, 2)),
+                                            (f'เฉลี่ย{b.word}ละ', f'{n} แมพ ใช้ {many} {b.word}', 'ตกแมพละ')):
+            runwin.put(big, text, big['fg'])
+            runwin.put(small, what, DIM)
+
+    def paste(self):
+        """Prices out of the page of the trade site that the player copied."""
+        try:
+            text = self.clipboard_get()
+        except tk.TclError:
+            text = ''
+        chaos, n = farm.read_prices(text, self.page.rates())
+        if chaos is None:
+            self.said.configure(text=f'อ่านราคาไม่ได้ (เจอ {n} ประกาศ ต้องมีอย่างน้อย 3) ลองรอให้ผลค้นหาขึ้นครบ แล้ว Ctrl+A, Ctrl+C ในหน้าเว็บอีกครั้ง หรือพิมพ์ราคาเอง', fg=RED)
+            return
+        pay, unit = farm.split(chaos, self.page.rates())
+        while len(self.rows) > 1:
+            self.drop(self.rows[-1])
+        got, price, units, *_ = self.rows[0]
+        for w, x in ((got, '1'), (price, pay)):
+            w.delete(0, 'end')
+            w.insert(0, x)
+        units.set(unit)
+        self.said.configure(text=f'ราคากลางของ 10 ประกาศที่ถูกสุด (อ่านได้ {n} ประกาศ)', fg=GREEN)
+        self.count()
+
+    def save(self):
+        page, b, s = self.page, self.b, self.page.settings()
+        put, lasts = self.usage()
+        if put != self.put:
+            dose = dict(s.get('dose', {}))
+            dose[self.farm_set] = {**dose.get(self.farm_set, {}), b.key: put}
+            page.save_settings(dose=dose)
+        if lasts != self.lasts:
+            page.save_settings(lasts={**s.get('lasts', {}), b.key: lasts})
+        its, chaos = self.typed()
+        old = s.get('noted', {}).get(b.key)
+        if chaos is not None and its != self.kept(old):
+            page.note(b, chaos, piles=its)
+        elif chaos is None and old and not old.get('ask'):
+            page.note(b, None)
+        self.close()
+        page.show()
+
+    def forget(self):
+        self.page.note(self.b, None)
+        self.close()
+        self.page.show()
+
+    def close(self):
+        self.shade.destroy()
+        self.destroy()
 
 
 def copy_button(parent, text, get, done='คัดลอกแล้ว ✓', **k):

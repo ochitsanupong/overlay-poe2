@@ -2,10 +2,16 @@
 
 No login, no account data, no game memory or files, no clicks or keys sent to the game.
 """
-import ctypes
-import json
 import pathlib
 import sys
+
+import tongue
+
+if __name__ == '__main__' and tongue.start(pathlib.Path(__file__).parents[1] / 'cache', __file__):       # ran as a whole in English in there
+    sys.exit()
+
+import ctypes
+import json
 import threading
 import time
 import tkinter as tk
@@ -408,7 +414,7 @@ class App:
         now = settings()
         screens = {'อัตโนมัติ': None, **{f'จอ {i}: {w} × {h}' + (' (หลัก)' if first else ''): i for i, (_, _, w, h, first) in enumerate(monitors(), 1)}}
         self.start_with = {}
-        for i, (key, name, options, saved) in enumerate((('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)))):
+        for i, (key, name, options, saved) in enumerate((('ui', 'ภาษาโปรแกรม', tongue.CHOICES, now.get('ui', tongue.UI)), ('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)))):
             tk.Label(box, text=name, bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=i, column=0, sticky='w', padx=(0, 12), pady=3)
             b = theme.Combobox(box, state='readonly', values=list(options), font=(theme.FONT, 10), width=26)
             b.set(next((n for n, v in options.items() if v == saved), 'อัตโนมัติ'))
@@ -416,7 +422,7 @@ class App:
             b.bind('<<ComboboxSelected>>', lambda _, key=key, b=b, options=options: self.pick_start(key, options[b.get()], b))
             self.start_with[key] = saved
         self.playing = tk.Label(box, bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left')
-        self.playing.grid(row=3, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        self.playing.grid(row=4, column=0, columnspan=2, sticky='w', pady=(4, 0))
         self.anew = theme.Button(box, text='เปิดใหม่เพื่อใช้ค่าที่เลือก', command=self.restart, size=11, bg=GOLD, fg=BG)
         self.text(r, 12, ACCENT, True, value='ปุ่มลัด')
         box = theme.card(r, padx=12, pady=8)
@@ -522,8 +528,8 @@ class App:
         box.selection_clear()
         save_settings(**{key: value})
         now = settings()
-        if any(now.get(k, 1 if k == 'size' else None) != v for k, v in self.start_with.items()):
-            self.anew.grid(row=4, column=0, columnspan=2, sticky='ew', pady=(8, 0))
+        if any(now.get(k, {'size': 1, 'ui': tongue.UI}.get(k)) != v for k, v in self.start_with.items()):
+            self.anew.grid(row=5, column=0, columnspan=2, sticky='ew', pady=(8, 0))
         else:
             self.anew.grid_forget()
 
@@ -588,7 +594,7 @@ class App:
         tk.Label(card, text=head, bg=CARD, fg=GOLD, font=(theme.FONT, 14, 'bold'), anchor='w').pack(fill='x')
         body = tk.Frame(w, bg=BG, pady=8)
         body.pack(fill='x')
-        for line in filter(None, (notes or 'ไม่มีรายละเอียด').splitlines()):
+        for line in filter(None, (tongue.notes(notes) or 'ไม่มีรายละเอียด').splitlines()):
             bullet = line.startswith('- ')
             tk.Label(body, text='•  ' + line[2:] if bullet else line, bg=BG, fg=TEXT if bullet else GOLD, anchor='w', justify='left', wraplength=420,
                      font=(theme.FONT, 10, 'normal' if bullet else 'bold')).pack(fill='x', padx=(10 if bullet else 0, 0), pady=(0 if bullet else 8, 0))
@@ -820,11 +826,11 @@ def settings():
         s = json.loads((prices.DIR / 'settings.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    return s if isinstance(s, dict) else {}
+    return tongue.read(s) if isinstance(s, dict) else {}
 
 
 def save_settings(**new):
-    prices.save(prices.DIR / 'settings.json', json.dumps({**settings(), **new}).encode())
+    prices.save(prices.DIR / 'settings.json', json.dumps(tongue.write({**settings(), **new})).encode())
 
 
 def pick(names):
@@ -858,6 +864,8 @@ def main():
         messagebox.showinfo(NAME, 'โปรแกรมเปิดอยู่แล้ว')
         sys.exit()
     prices.backup()
+    if 'ui' not in settings():
+        save_settings(ui=tongue.UI)
     lang.choose(settings().get('game_lang'))
     root.configure(bg=BG)
     root.title(NAME)

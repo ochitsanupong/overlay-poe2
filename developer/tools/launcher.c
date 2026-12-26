@@ -6,7 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 #define NAME L"Overlay POE2 By CO2 Dev"
+#define T(th, en) (thai() ? th : en)
 #define P 2400
+/* the same choice as usual() of tongue.py */
+static int thai(void) {
+    return (GetUserDefaultUILanguage() & 0xffff) == 0x41E || (GetUserDefaultLCID() & 0xffff) == 0x41E;
+}
+
 static wchar_t dir[2000], dev[P], app[P], step_file[P], log_file[P], cmd[2 * P + 200];
 static HANDLE work;
 static HWND win;
@@ -80,7 +86,7 @@ static void bar(HDC dc, int x, int w, COLORREF c) {
 }
 
 static void paint(void) {
-    static const wchar_t *say[] = {L"กำลังเตรียม…", L"1/3  กำลังดาวน์โหลด Python จาก python.org", L"2/3  กำลังตรวจและแตกไฟล์", L"3/3  กำลังติดตั้งส่วนประกอบ", L"เสร็จแล้ว กำลังเปิดโปรแกรม"};
+    const wchar_t *say[] = {T(L"กำลังเตรียม…", L"Preparing…"), T(L"1/3  กำลังดาวน์โหลด Python จาก python.org", L"1/3  Downloading Python from python.org"), T(L"2/3  กำลังตรวจและแตกไฟล์", L"2/3  Checking and unpacking"), T(L"3/3  กำลังติดตั้งส่วนประกอบ", L"3/3  Installing the parts"), T(L"เสร็จแล้ว กำลังเปิดโปรแกรม", L"Done, opening the program")};
     PAINTSTRUCT ps;
     HDC real = BeginPaint(win, &ps), dc = CreateCompatibleDC(real);
     HBITMAP bmp = CreateCompatibleBitmap(real, wide, high);
@@ -100,7 +106,7 @@ static void paint(void) {
         int at = tick * 4 % (2 * go);
         bar(dc, from + (at < go ? at : 2 * go - at), w / 9, RGB(110, 57, 247));
     }
-    text(dc, 150, 15, 0, RGB(165, 159, 180), L"ทำครั้งแรกครั้งเดียว อาจใช้เวลาหลายนาที แล้วแต่ความเร็วเน็ต\nทุกอย่างอยู่ในโฟลเดอร์นี้ ไม่ลงอะไรเพิ่มใน Windows");
+    text(dc, 150, 15, 0, RGB(165, 159, 180), T(L"ทำครั้งแรกครั้งเดียว อาจใช้เวลาหลายนาที แล้วแต่ความเร็วเน็ต\nทุกอย่างอยู่ในโฟลเดอร์นี้ ไม่ลงอะไรเพิ่มใน Windows", L"Only the first time. It may take some minutes, depending on your internet\nEverything stays in this folder, nothing is added to Windows"));
     BitBlt(real, 0, 0, wide, high, dc, 0, 0, SRCCOPY);
     DeleteObject(SelectObject(dc, old));
     DeleteDC(dc);
@@ -124,7 +130,7 @@ static void look(void) {
             return;
         }
         KillTimer(win, 1);
-        if (MessageBoxW(win, L"ติดตั้งไม่สำเร็จ\n\nเช็กอินเทอร์เน็ต แล้วกด Retry เพื่อลองใหม่\nถ้ายังไม่ได้ ส่งไฟล์ developer\\setup.log ให้คนที่ให้โปรแกรมนี้มา", NAME, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY && setup())
+        if (MessageBoxW(win, T(L"ติดตั้งไม่สำเร็จ\n\nเช็กอินเทอร์เน็ต แล้วกด Retry เพื่อลองใหม่\nถ้ายังไม่ได้ ส่งไฟล์ developer\\setup.log ให้คนที่ให้โปรแกรมนี้มา", L"The setup did not finish\n\nCheck the internet and press Retry\nIf it still fails, send the file developer\\setup.log to the person who gave you this program"), NAME, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY && setup())
             SetTimer(win, 1, 40, NULL);
         else
             DestroyWindow(win);
@@ -140,7 +146,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM a, LPARAM b) {
         if (IsWindow(h)) InvalidateRect(h, NULL, FALSE);
         return 0;
     }
-    if (m == WM_CLOSE && work && MessageBoxW(h, L"ยังติดตั้งไม่เสร็จ จะซ่อนหน้าต่างนี้ไหม\nการติดตั้งทำต่อจนเสร็จ แล้วเปิดโปรแกรมนี้อีกครั้ง", NAME, MB_YESNO) != IDYES) return 0;
+    if (m == WM_CLOSE && work && MessageBoxW(h, T(L"ยังติดตั้งไม่เสร็จ จะซ่อนหน้าต่างนี้ไหม\nการติดตั้งทำต่อจนเสร็จ แล้วเปิดโปรแกรมนี้อีกครั้ง", L"The setup is not finished. Hide this window?\nIt goes on by itself; open the program again afterwards"), NAME, MB_YESNO) != IDYES) return 0;
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, a, b);
 }
@@ -154,13 +160,13 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, LPWSTR c, int d) {
     swprintf(step_file, P, L"%ls\\setup.step", dev);
     swprintf(log_file, P, L"%ls\\setup.log", dev);
     if (!has(app)) {
-        MessageBoxW(NULL, L"ไม่พบโฟลเดอร์ developer\n\nถ้าเปิดจากในไฟล์ zip ให้แตกไฟล์ออกมาทั้งหมดก่อน (คลิกขวา > Extract All)", NAME, MB_ICONERROR);
+        MessageBoxW(NULL, T(L"ไม่พบโฟลเดอร์ developer\n\nถ้าเปิดจากในไฟล์ zip ให้แตกไฟล์ออกมาทั้งหมดก่อน (คลิกขวา > Extract All)", L"The developer folder is missing\n\nIf you opened this inside the zip file, unpack everything first (right-click > Extract All)"), NAME, MB_ICONERROR);
         return 1;
     }
     if (start()) return 0;
     CreateMutexW(NULL, FALSE, L"OverlayPOE2Setup");
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-    if (MessageBoxW(NULL, L"เปิดครั้งแรก ต้องเตรียมของก่อน\n\nจะดาวน์โหลด Python จาก python.org และส่วนประกอบมาไว้ในโฟลเดอร์นี้ ไม่ต้องลงอะไรเอง\n\nกด OK เพื่อเริ่ม", NAME, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return 0;
+    if (MessageBoxW(NULL, T(L"เปิดครั้งแรก ต้องเตรียมของก่อน\n\nจะดาวน์โหลด Python จาก python.org และส่วนประกอบมาไว้ในโฟลเดอร์นี้ ไม่ต้องลงอะไรเอง\n\nกด OK เพื่อเริ่ม", L"First start: some things are needed\n\nPython from python.org and its parts will be downloaded into this folder. You do not have to install anything\n\nPress OK to begin"), NAME, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return 0;
     SetProcessDPIAware();
     HDC dc = GetDC(NULL);
     dpi = GetDeviceCaps(dc, LOGPIXELSX) / 96.0;
@@ -174,7 +180,7 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, LPWSTR c, int d) {
     AdjustWindowRect(&r, style, FALSE);
     int w = r.right - r.left, h = r.bottom - r.top;
     if (!setup()) {
-        MessageBoxW(NULL, L"เริ่มติดตั้งไม่ได้ ลองดับเบิลคลิก run.bat", NAME, MB_ICONERROR);
+        MessageBoxW(NULL, T(L"เริ่มติดตั้งไม่ได้ ลองดับเบิลคลิก run.bat", L"Could not start the setup. Try a double-click on run.bat"), NAME, MB_ICONERROR);
         return 1;
     }
     win = CreateWindowW(L"OverlaySetup", NAME, style | WS_VISIBLE, (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h, NULL, NULL, a, NULL);

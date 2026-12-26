@@ -5,6 +5,7 @@ import time
 
 import farm
 import prices
+import tongue
 
 KEEP = 3000     # maps
 SHORT = 20      # seconds; less is a look inside
@@ -112,16 +113,16 @@ class Store:
     @staticmethod
     def read(file, other):
         try:
-            return json.loads(file.read_text(encoding='utf-8'))
+            return tongue.read(json.loads(file.read_text(encoding='utf-8')))
         except (OSError, ValueError):
             return other
 
     def save(self, past=False):
         try:
-            prices.save(self.now_file, json.dumps({'now': self.now, 'live': self.live.d if self.live else None}, ensure_ascii=False).encode())
+            prices.save(self.now_file, json.dumps(tongue.write({'now': self.now, 'live': self.live.d if self.live else None}), ensure_ascii=False).encode())
             if past:
                 self.past = self.past[-KEEP:]
-                prices.save(self.file, json.dumps([r.d for r in self.past], ensure_ascii=False).encode())
+                prices.save(self.file, json.dumps(tongue.write([r.d for r in self.past]), ensure_ascii=False).encode())
         except OSError as e:
             print('log not saved:', e)
 

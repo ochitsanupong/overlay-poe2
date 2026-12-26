@@ -5,7 +5,7 @@ import tkinter as tk
 import tkinter.font
 from tkinter import ttk
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageGrab, ImageTk
 
 BG, CARD, TEXT, DIM = '#0e0e11', '#1a1a20', '#f1eff5', '#a59fb4'
 ACCENT, GREEN, RED, BLUE, GOLD = '#cdbdff', '#5fe07a', '#ff7a7a', '#9bb4ff', '#ffc857'
@@ -245,6 +245,22 @@ class Button(tk.Label):
         if key == 'state':
             return 'normal' if self.enabled else 'disabled'
         return tk.Label.__getitem__(self, key)
+
+
+def shade(root):
+    """Covers the window with a darker picture of itself, for a sheet on top"""
+    root.update_idletasks()
+    w = tk.Label(root, bg=BG, bd=0, anchor='nw')
+    try:
+        x, y = root.winfo_rootx(), root.winfo_rooty()
+        im = ImageGrab.grab((x, y, x + root.winfo_width(), y + root.winfo_height()), all_screens=True).convert('RGB')
+        w.im = ImageTk.PhotoImage(im.point([v * 3 // 10 for v in range(256)] * 3))
+        w.configure(image=w.im)
+    except (OSError, ValueError, MemoryError):      # then it is just dark
+        pass
+    w.place(x=0, y=0, relwidth=1, relheight=1)
+    w.lift()
+    return w
 
 
 def help(parent, text, side='left', **pack):
