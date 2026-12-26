@@ -1,7 +1,6 @@
 """Looks of the program, after www.co2dev.com: violet on near black, buttons like pills, round cards."""
 import ctypes
 import pathlib
-import time
 import tkinter as tk
 import tkinter.font
 from tkinter import ttk
@@ -66,6 +65,26 @@ def badge(size, back):
         d.rounded_rectangle((0, y, w - 1, y + h - 1), h // 2, fill='#2c4a6e', outline='#7fc4ff', width=s)
         d.text((w // 2, size * s // 2), 'AUTO', fill='#d8edff', anchor='mm', font=ImageFont.truetype(str(pathlib.Path(__file__).parent / 'font-bold.ttf'), round(size * .29 * s)))
         drawn[key] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+    return drawn[key]
+
+
+def red_u(size):
+    """The sign of a unique item: a red round with a U"""
+    s = 4
+    im = Image.new('RGBA', (size * s, size * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((0, 0, size * s - 1, size * s - 1), fill='#c4203c', outline='#ffb3c2', width=max(2, round(size * s * .05)))
+    d.text((size * s / 2, size * s / 2), 'U', fill='#ffffff', anchor='mm', font=ImageFont.truetype(str(pathlib.Path(__file__).parent / 'font-bold.ttf'), round(size * s * .62)))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def unique(size, back):
+    """The same by itself, where there is no picture of the item"""
+    key = 'unique', size, back
+    if key not in drawn:
+        im, n = Image.new('RGBA', (size, size), back), round(size * .72)
+        im.alpha_composite(red_u(n), ((size - n) // 2, (size - n) // 2))
+        drawn[key] = ImageTk.PhotoImage(im.convert('RGB'))
     return drawn[key]
 
 
@@ -146,6 +165,19 @@ class Banner(tk.Frame):
 def entry(parent, size, **k):
     e = tk.Entry(parent, **{'bg': WELL, 'fg': GOLD, 'insertbackground': GOLD, 'relief': 'flat', 'font': (FONT, size), 'justify': 'center', 'highlightthickness': 1, 'highlightbackground': EDGE, 'highlightcolor': EDGE, **k})
     return round_off(e, 7)
+
+
+def thai_keys(root):
+    """Ctrl with V, C, X and A in every box, also while the keyboard types Thai: Tk goes by the letter, and that is another one then."""
+    does = {86: '<<Paste>>', 67: '<<Copy>>', 88: '<<Cut>>', 65: '<<SelectAll>>'}
+
+    def press(e):
+        if e.keycode in does and not e.state & 0x20000 and e.keysym.lower() not in ('v', 'c', 'x'):       # these Tk does by itself; 0x20000: Alt
+            e.widget.event_generate(does[e.keycode])
+            return 'break'
+    for kind in ('Entry', 'TEntry', 'TCombobox', 'Text'):
+        root.bind_class(kind, '<Control-KeyPress>', press)
+        root.bind_class(kind, '<Control-a>', press)
 
 
 class Button(tk.Label):
@@ -255,131 +287,15 @@ def settle(w):
     every(w)
 
 
-class Fader:
-    """Changes a part of the window softly: it goes dark, changes behind the dark, and comes up when it is all drawn. The dark is a window of its own,
-    which Windows blends; it waits outside the screen in between. Where anything of this does not work, the change just happens."""
-    OUT, LAST = .09, .2      # s
-    FULL = .999     # at 1 the window would stop being a blended one, and flash
-
-    def __init__(self):
-        self.on, self.busy, self.win, self.job, self.alpha = True, False, None, None, 0
-
-    def over(self, area, change):
-        if not self.cover(area):
-            return change()
-        try:
-            return change()
-        finally:
-            self.uncover(area)
-
-    def cover(self, area, picture=None):
-        """picture: what to lay over it at once, in place of the dark"""
-        if not self.on or self.busy or not area.winfo_viewable():
-            return False
-        root = area.winfo_toplevel()
-        try:
-            if not picture and not root.focus_displayof():      # not what the player looks at
-                return False
-            x, y, w, h = area.winfo_rootx(), area.winfo_rooty(), area.winfo_width(), area.winfo_height()
-            self.ready(root)
-            if self.job:
-                self.win.after_cancel(self.job)
-                self.job = None
-            self.picture = ImageTk.PhotoImage(picture, master=root) if picture else ''
-            self.label.configure(image=self.picture)
-            self.label.place(x=0, y=0, width=w, height=h)
-            if self.place != (x, y, w, h):      # may still lie there from the last change
-                self.show(0)
-                self.place = x, y, w, h
-                self.win.geometry(f'{w}x{h}+{x}+{y}')
-            self.win.lift()
-            self.win.update_idletasks()
-            self.label.configure(bg=BG)
-            self.win.update_idletasks()
-            self.busy = True
-            began, start = time.perf_counter(), self.alpha
-            while not picture and (t := (time.perf_counter() - began) / self.OUT) < 1:
-                self.show(start + (self.FULL - start) * t)
-                self.beat()
-            self.show(self.FULL)
-        except (AttributeError, KeyError, OSError, TypeError, ValueError, tk.TclError):
-            self.park()
-            return False
-        return True
-
-    def uncover(self, area, last=LAST):
-        area.update_idletasks()
-        self.last, self.t = last, 0
-        self.wait(3)
-
-    def wait(self, n):
-        """Lets everything be painted behind the dark first; that takes some turns of the event loop."""
-        self.job = None
-        try:
-            if n:
-                self.win.update_idletasks()
-                self.job = self.win.after(10, self.wait, n - 1)
-                return
-        except tk.TclError:
-            pass
-        self.busy, self.seen = False, time.perf_counter()
-        self.step()
-
-    def step(self):
-        self.job = None
-        now = time.perf_counter()
-        self.t += min(now - self.seen, .02) / self.last     # when the program was held up it goes on from there, it does not jump
-        self.seen = now
-        if self.t >= 1:
-            return self.park()
-        try:
-            self.show(self.FULL * (1 - self.t * self.t * (3 - 2 * self.t)))
-            self.beat()
-            self.job = self.win.after(1, self.step)
-        except tk.TclError:
-            pass
-
-    def show(self, alpha):
-        self.alpha = alpha
-        self.win.attributes('-alpha', alpha)
-
-    @staticmethod
-    def beat():
-        """Waits for the next picture of the screen, so that the steps are even."""
-        began = time.perf_counter()
-        try:
-            ctypes.WinDLL('dwmapi').DwmFlush()
-        except (AttributeError, OSError, TypeError):
-            pass
-        if time.perf_counter() - began < .002:
-            time.sleep(.006)
-
-    def ready(self, root):
-        if self.win and self.win.winfo_exists():
-            return
-        w = self.win = tk.Toplevel(root, bg=BG)
-        self.place = None
-        w.overrideredirect(True)
-        w.geometry('+-20000+-20000')
-        self.show(0)
-        self.label = tk.Label(w, bg=BG, bd=0, highlightthickness=0)
-        w.update_idletasks()
-        try:        # never in the way of the mouse or the keyboard, nor on the taskbar
-            u, h = ctypes.WinDLL('user32'), ctypes.c_void_p(int(w.wm_frame(), 16))
-            u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x20 | 0x80 | 0x08000000)
-        except (AttributeError, OSError, ValueError):
-            pass
-
-    def park(self):
-        self.busy, self.place = False, None
-        try:
-            self.show(0)
-            self.win.geometry('+-20000+-20000')
-        except (AttributeError, tk.TclError):
-            pass
+class NoFader:
+    """In place of soft.Fader until the program puts that here: changes just happen."""
+    on = busy = False
+    over = staticmethod(lambda area, change, **k: change())
+    cover = staticmethod(lambda *a, **k: False)
+    park = staticmethod(lambda: None)
 
 
-fader = Fader()
+fader = NoFader()
 
 
 class Stage(tk.Frame):
@@ -407,7 +323,7 @@ class Stage(tk.Frame):
             try:
                 return self.done(same, False)
             finally:
-                fader.uncover(self)
+                fader.uncover()
         old, self.now, self.next = self.now, self.next, None
         settle(self.now)
         self.up = self.up if same else 0
@@ -423,6 +339,9 @@ class Stage(tk.Frame):
             self.now.place(x=0, y=-self.up, relwidth=1, relheight=1, height=more)
 
     def wheel(self, e):
+        over = self.winfo_containing(e.x_root, e.y_root)
+        if hasattr(over, 'on_wheel') and str(over).startswith(str(self) + '.'):       # has its own use for it
+            return over.on_wheel(e)
         if self.now and self.winfo_ismapped() and self.now.winfo_reqheight() > self.winfo_height():
             x, y = e.x_root - self.winfo_rootx(), e.y_root - self.winfo_rooty()
             if 0 <= x < self.winfo_width() and 0 <= y < self.winfo_height():

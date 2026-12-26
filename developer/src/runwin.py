@@ -28,6 +28,7 @@ class Rounds:
         self.auto = page.settings().get('auto', True) is not False      # keeps a record without being told
         self.editing = None     # {what: [entries]} while the costs of a map are being changed
 
+    pip = staticmethod(lambda: None)        # opens the small window over the game
     text = property(lambda self: self.page.text_of)
     now = property(lambda self: self.store.now)
 
@@ -176,8 +177,7 @@ class Rounds:
         if self.by_itself:
             self.over()
         p = self.page
-        own = p.own(c)
-        cost = [[b.item, own.get(b.key, b.each), p.price(b)] for b in p.things(c)]
+        cost = [[b.item, b.plan(1, p.put(c, b), p.lasts(b))[1], p.price(b)] for b in p.things(c)]
         self.store.begin(c.key, farm.named(c.key, p.kind(c)), p.level(c), [x for x in cost if x[1]], p.rates()['divine'])
         self.last = time.monotonic()
         self.board.say('note', f'เริ่มฟาร์ม {self.title(self.now)}')
@@ -345,6 +345,7 @@ class Rounds:
         if not self.by_itself:
             theme.Button(bar, text='■  จบฟาร์ม', command=self.finish, size=12, pady=5, bg='#c23a4e').pack(side='right')
         theme.Button(bar, text='❚❚  พักฟาร์ม' if n['going'] else '▶  ฟาร์มต่อ', command=self.pause, size=12, pady=5).pack(side='right', padx=6)
+        theme.Button(bar, text='▫ จอเล็ก (PiP)', command=lambda: self.pip(), size=12, pady=5, bg=SOFT, fg=TEXT).pack(side='right')
         self.live = {'do': theme.Banner(rows, 16, 10), 'sum': tk.Label(rows, bg=BG, fg=TEXT, font=(FONT, 12, 'bold'), anchor='w')}
         self.live['do'].pack(fill='x', pady=(0, 8))
         if r:

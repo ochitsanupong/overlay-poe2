@@ -9,6 +9,7 @@ from PIL import Image, ImageTk
 
 import match
 import prices
+import theme
 
 URL = 'https://raw.githubusercontent.com/repoe-fork/poe2/master/data/'
 
@@ -28,7 +29,7 @@ class Art:
             path = self.todo.get()
             picture = None
             try:
-                url = URL + quote(path)
+                url = path if path.startswith('https://') else URL + quote(path)       # uniques come with their own address
                 prices.icon_file(url).parent.mkdir(parents=True, exist_ok=True)
                 prices.fetch_icon(url)
                 a = match.imread(prices.icon_file(url), cv2.IMREAD_UNCHANGED)
@@ -51,14 +52,14 @@ class Art:
         except tk.TclError:     # the program is closing
             pass
 
-    def get(self, path, w, h, back):
-        """PhotoImage that fits in w x h on the colour back, or None while it is on its way or when there is none."""
+    def get(self, path, w, h, back, unique=False):
+        """PhotoImage that fits in w x h on the colour back, or None while it is on its way or when there is none. unique: with the sign of one"""
         if not path:
             return None
         if path not in self.asked:
             self.asked.add(path)
             self.todo.put(path)
-        picture, key = self.files.get(path), (path, w, h, back)
+        picture, key = self.files.get(path), (path, w, h, back, unique)
         if picture is None:
             return None
         if key not in self.shown:
@@ -66,5 +67,8 @@ class Art:
             small = picture.resize((max(1, round(picture.width * k)), max(1, round(picture.height * k))), Image.LANCZOS)
             whole = Image.new('RGBA', (w, h), back)
             whole.alpha_composite(small, ((w - small.width) // 2, (h - small.height) // 2))
+            if unique:
+                n = max(12, round(min(w, h) * .42))
+                whole.alpha_composite(theme.red_u(n), (0, h - n))
             self.shown[key] = ImageTk.PhotoImage(whole.convert('RGB'))
         return self.shown[key]

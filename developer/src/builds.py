@@ -258,7 +258,7 @@ class Store:
             self.all = []
 
     def add(self, got, name='', link=''):
-        v = {'time': time.time(), 'name': name.strip() or f'เวอร์ชัน {len(self.all) + 1}', 'note': '', 'link': link, 'class': '', 'level': '', 'code': '', **got}
+        v = {'time': time.time(), 'name': name.strip() or f'เวอร์ชัน {sum(not v.get("guide") for v in self.all) + 1}', 'note': '', 'link': link, 'class': '', 'level': '', 'code': '', **got}
         self.all.insert(0, v)
         self.save()
         return v

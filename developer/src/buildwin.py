@@ -4,6 +4,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from urllib.parse import unquote
 
 from PIL import Image, ImageTk
 
@@ -11,18 +12,27 @@ import builds
 import deathwin
 import prices
 import theme
+import treewin
 from runwin import cut, entry, sure
 from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
 ROWS = 12       # versions in the list at once
-HOW = 'ช่องลิงก์รับ: pobb.in, maxroll, pob.codes, poe2db, pastebin หรือโค้ด PoB\n\nตัวละครใน poe.ninja: เปิดหน้านั้น กดคัดลอกโค้ด PoB แล้วมาวางที่นี่'
+HOW = 'เทียบกับคนอื่น: build ที่วางไว้จะถูกเก็บให้เอง และจำว่าเทียบกับเวอร์ชันไหนของคุณ\n\nช่องลิงก์รับ: pobb.in, maxroll, pob.codes, poe2db, pastebin หรือโค้ด PoB\n\nตัวละครใน poe.ninja: เปิดหน้านั้น กดคัดลอกโค้ด PoB แล้วมาวางที่นี่'
 NINJA = 'poe.ninja ไม่เปิดให้โปรแกรมอื่นดึง build จากลิงก์: เปิดหน้านั้น กดคัดลอกโค้ด Path of Building แล้ววางโค้ดในช่องนี้แทน'
 RARE = {'unique': '#d98b4a', 'relic': '#d98b4a', 'rare': '#e8dc6a', 'magic': '#8f9bff', 'normal': '#d5d0df'}
 VIEWS = (('stats', 'ค่าพลัง'), ('gear', 'ของสวมใส่'), ('skills', 'สกิล'), ('nodes', 'Passive'))
-A, B = '#7fc4ff', '#ffb46b'      # colours of the two sides
+A, B, BOTH = '#7fc4ff', '#ffb46b', '#d9ccff'      # colours of the two sides, and of what both have
 
 
 ICON = 22       # px
+
+
+def called(got, link):
+    """A name for the build of someone else: whose it is, class, level and main skill"""
+    who = unquote(link.split('//')[-1].split('?')[0].rstrip('/'))
+    who = who.rpartition('/')[2] if '/character/' in who else who
+    skill = next((k['name'] for k in got.get('skills') or [] if k.get('name')), '')
+    return ' · '.join(x for x in (who, ' '.join(x for x in (got.get('class'), got.get('level')) if x), skill) if x) or 'Build'
 
 
 class Page:
@@ -30,7 +40,11 @@ class Page:
         self.stage = theme.Stage(frame)
         self.stage.pack(fill='both', expand=True)
         self.frame, self.settings, self.save_settings = frame, settings, save_settings
-        self.duel, self.part, self.every, self.pair = False, 'stats', False, [None, None]       # duel: the side by side view; part: of VIEWS; every: also what is the same
+        self.duel, self.part, self.every = False, 'stats', False       # duel: 'self' or 'other' for a side by side view; part: of VIEWS; every: also what is the same
+        self.pairs = {'self': [None, None], 'other': [None, None]}      # what is shown in each of them
+        self.mapped = False     # the tree in place of the numbers, for a version by itself
+        self.seen = None, None      # (pair, place in its tree) that was looked at last
+        self.source = ''        # link of someone's profile that cannot be loaded: the code that is pasted next is of that
         self.typed = {}         # {side: what is in its box}, kept when it did not work
         self.details = {}       # {time of a version: builds.detail()}
         self.store, self.view, self.other, self.at = builds.Store(), None, None, 0      # view, other: versions that are compared
@@ -41,7 +55,16 @@ class Page:
         keys = [s[0] for s in builds.STATS] + ['skill']
         self.icons = {k: ImageTk.PhotoImage(sheet.crop((i * n, 0, i * n + n, n)).resize((ICON, ICON), Image.LANCZOS)) for i, k in enumerate(keys)}
         self.falls = deathwin.Falls(self)
+        self.how = False        # how to copy from poe.ninja is shown
+        for v in self.others:       # named before 2026.12.27.10, with the address as it is written in a link
+            if '%' in v['name'] and v['link'] and v['name'].endswith(v['link'].split('?')[0].rstrip('/').rpartition('/')[2]):
+                v['name'] = called(v, v['link'])
+                self.store.save()
         self.show()
+
+    pair = property(lambda self: self.pairs[self.duel])
+    own = property(lambda self: [v for v in self.store.all if not v.get('guide')])
+    others = property(lambda self: [v for v in self.store.all if v.get('guide')])
 
     def say(self, text, colour):
         self.said = text, colour
@@ -49,17 +72,20 @@ class Page:
             self.typed = {}
         self.show()
 
-    def paste(self):
+    def paste(self, side=None):
         try:
             text = self.frame.clipboard_get()
         except tk.TclError:
             text = ''
-        self.load(text)
+        if not text.strip():
+            self.say('ยังไม่มีอะไรที่คัดลอกไว้', GOLD)
+            return
+        self.load(text, side)
 
     def load(self, text, side=None):
-        """A link, a code or the text of a page. side: 0 or 1 for a side of the comparison, else it is a version of the player's own."""
+        """A link, a code or the text of a page. side: 1 for the build of someone else, or such a build itself, to load it once more; else it is a version of the player's own."""
         text = text.strip()
-        self.typed = {side: text}
+        self.typed = {} if isinstance(side, dict) else {side: text}
         link = builds.PROFILE.search(text) if len(text) < 500 else None
         raw = builds.site(text)
         if raw and not self.busy:
@@ -69,8 +95,19 @@ class Page:
             threading.Thread(target=self.fetch, args=(raw, box), daemon=True).start()
             self.wait(box, text, side)
         elif link and not builds.read(text):
-            self.save_settings(profile=link[0])
-            self.say(NINJA + ' (จำลิงก์ตัวละครไว้ที่ปุ่ม "เปิด poe.ninja" แล้ว)', GOLD)
+            if side:
+                self.typed, b = {}, self.pairs['other'][1]
+                if b in self.others and not b['link'] and time.time() - b['time'] < 900:       # the code came first
+                    b['name'] = called(b, link[0]) if b['name'] == called(b, '') else b['name']
+                    b['link'] = link[0]
+                    self.store.save()
+                    self.say(f'ใส่ลิงก์ต้นทางให้แล้ว: {b["name"]}', GREEN)
+                else:
+                    self.source = link[0]
+                    self.say('ได้ลิงก์แล้ว เหลือโค้ดอีกอย่าง ทำขั้นที่ 2 ด้านล่าง', GOLD)
+            else:
+                self.save_settings(profile=link[0])
+                self.say(NINJA + ' (จำลิงก์ตัวละครไว้ที่ปุ่ม "เปิด poe.ninja" แล้ว)', GOLD)
         elif 'poe.ninja' in text[:60]:
             self.say(NINJA, GOLD)
         elif text.startswith('http') and len(text) < 300 and not raw:
@@ -101,20 +138,32 @@ class Page:
         if not got:
             self.say('อ่านไม่ได้: ต้องเป็นข้อความทั้งหน้าจาก poe.ninja หรือโค้ด PoB2 ที่คำนวณ stat ไว้แล้ว', RED)
             return
-        if side is not None:
-            v = next((o for o in self.store.all if o['stats'] == got['stats'] and o['code'] == got.get('code', '')), None)
-            if not v:
-                name = (got.get('class') or 'Build') + (' · ' + link.split('//')[-1].split('?')[0] if link else ' · จากโค้ด')
-                v = self.store.add({**got, 'guide': True}, name, link)
-            self.pair[side] = v
-            self.say(f'โหลดแล้ว: {v["name"]}', GREEN)
+        page = builds.PROFILE.search(text) if got['source'] == 'poe.ninja' else None
+        if isinstance(side, dict):
+            v = side
+            if v['stats'] == got['stats'] and v['code'] == got.get('code', ''):
+                self.say('ต้นทางยังเหมือนเดิม', GREEN)
+                return
+            v.update(got, seen=time.time())
+            self.details.pop(v['time'], None)
+            self.store.save()
+            self.say(f'อัปเดตแล้ว: {v["name"]}', GREEN)
             return
-        last = next((v for v in self.store.all if not v.get('guide')), None)
+        if side:
+            link, self.source = link or (page[0] if page else self.source), ''
+            v = next((o for o in self.others if o['stats'] == got['stats'] and o['code'] == got.get('code', '')), None)
+            if not v:
+                name = called(got, link)
+                v = self.store.add({**got, 'guide': True}, name, link)
+            self.pairs['other'][1], self.how = v, False
+            self.meet()
+            self.say(f'เก็บไว้แล้ว: {v["name"]}', GREEN)
+            return
+        last = next(iter(self.own), None)
         if last and last['stats'] == got['stats']:
             self.say('เหมือนเวอร์ชันล่าสุดทุกค่า จึงไม่ได้เพิ่ม', GOLD)
             return
-        page = builds.PROFILE.search(text) if got['source'] == 'poe.ninja' else None
-        self.view, self.other, self.at = self.store.add(got, '', link or (page[0] if page else (self.settings().get('profile') or next((v['link'] for v in self.store.all if builds.PROFILE.match(v['link'])), '')) if got['source'] == 'poe.ninja' else '')), None, 0
+        self.view, self.other, self.at = self.store.add(got, '', link or (page[0] if page else (self.settings().get('profile') or next((v['link'] for v in self.own if builds.PROFILE.match(v['link'])), '')) if got['source'] == 'poe.ninja' else '')), None, 0
         self.say(f'บันทึกแล้ว อ่านได้ {len(got["stats"])} ค่า {len(got["skills"])} สกิล · ตั้งชื่อเวอร์ชันได้ด้านล่าง', GREEN)
 
     def pick(self, v):
@@ -133,7 +182,10 @@ class Page:
             if e.get() == text:
                 e.delete(0, 'end')
                 e.configure(fg=GOLD)
+            else:
+                e.after_idle(lambda: e.winfo_exists() and e.selection_range(0, 'end'))       # what is pasted takes its place
         e.bind('<FocusIn>', into)
+        e.bind('<Button-3>', lambda _: (e.focus_set(), into(_), e.delete(0, 'end'), e.event_generate('<<Paste>>')))
         run = lambda _=None: e.get().strip() not in ('', text) and go(e.get())
         e.bind('<Return>', run)
         theme.Button(parent, text=button, command=run, size=12, pady=6, padx=16).pack(side='left', padx=(6, 0))
@@ -151,13 +203,13 @@ class Page:
         self.show()
 
     def build(self):
-        all = self.store.all
+        all = self.own
         if self.view not in all:
             self.view = all[0] if all else None
         bar = tk.Frame(self.frame, bg=BG)
         bar.pack(fill='x', pady=(0, 6))
         tk.Label(bar, text='Build', bg=BG, fg=GOLD, font=(FONT, 18, 'bold')).pack(side='left', padx=(0, 14))
-        for text, duel, falling in (('เวอร์ชันของฉัน', False, False), ('โหมดเทียบ', True, False), ('บันทึกการตาย', False, True)):
+        for text, duel, falling in (('เวอร์ชันของฉัน', False, False), ('เทียบเวอร์ชันของฉัน', 'self', False), ('เทียบกับคนอื่น', 'other', False), ('บันทึกการตาย', False, True)):
             on = (duel, falling) == (self.duel, self.falling)
             theme.Button(bar, text=text, command=lambda duel=duel, falling=falling: self.turn(duel, falling), size=13, pady=5, padx=16, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(0, 6))
         theme.help(bar, deathwin.HOW if self.falling else HOW, padx=4)
@@ -184,27 +236,65 @@ class Page:
         right = tk.Frame(body, bg=BG)
         right.grid(row=0, column=1, sticky='new', padx=(8, 0))
         i = all.index(self.view)
-        if self.other not in all or self.other is self.view:
-            self.other = next((o for o in all[i + 1:] if not o.get('guide')), None)
+        if self.other not in all or self.other == self.view:
+            self.other = next(iter(all[i + 1:]), None)
         self.head(right, self.view, all)
-        self.compare(right, self.view, self.other)
+        row = tk.Frame(right, bg=BG)
+        row.pack(fill='x', pady=(0, 8))
+        for on, text in ((False, 'ค่าพลัง'), (True, 'Passive tree')):
+            theme.Button(row, text=text, command=lambda on=on: (setattr(self, 'mapped', on), self.show()), size=12, pady=5, padx=16, bg=theme.ON if on == self.mapped else SOFT, fg='#ffffff' if on == self.mapped else DIM).pack(side='left', padx=(0, 6))
+        d = self.detail(self.view) if self.mapped else None
+        if d:
+            self.stage.update_idletasks()
+            f = theme.card(right, padx=10, pady=8)
+            f.pack(anchor='w')
+            w, h = self.stage.winfo_width() - body.winfo_children()[0].winfo_reqwidth() - 40, self.stage.winfo_height() - self.frame.winfo_reqheight() - 60
+            self.map(f, w, max(430, min(h, self.stage.winfo_height() - 270)), d['nodes'], d['nodes'], ('mine', self.view['time']), ((f'ใช้ {len(d["nodes"])} จุด', BOTH),))
+        elif self.mapped:
+            tk.Label(right, text='เวอร์ชันนี้ไม่มีโค้ด PoB จึงไม่มีข้อมูล Passive', bg=BG, fg=GOLD, font=(FONT, 13)).pack(anchor='w')
+        else:
+            self.compare(right, self.view, self.other)
 
     # ---- side by side
 
-    def side_by_side(self, all):
-        own = [v for v in all if not v.get('guide')]
-        a, b = (v if v in all else None for v in self.pair)
-        a = a or next((v for v in own if v is not b), None) or next((v for v in all if v is not b), None)
-        b = b or next((v for v in all if v is not a and v.get('guide')), None) or next((v for v in all if v is not a), None)
-        self.pair = [a, b]
+    def meet(self):
+        """Which build of the player's own goes with the other one: the one that was chosen for it, else the newest."""
+        pair, own = self.pairs['other'], self.own
+        v = pair[1]
+        pair[0] = next((o for o in own if v and o['time'] == v.get('with')), own[0] if own else None)
+
+    def choose(self, v):
+        """Another one of the player's own. It is kept for this pair; the newest stays the newest when one more comes."""
+        self.pair[0], o = v, self.pair[1]
+        if self.duel == 'other' and o:
+            o['with'] = None if v is self.own[0] else v['time']
+            self.store.save()
+
+    def side_by_side(self, own):
+        others = own if self.duel == 'self' else self.others
+        a, b = self.pair
+        if self.duel == 'self':
+            a = a if a in own else next((v for v in own if v is not b), None)
+            b = b if b in own and b is not a else next((v for v in own if v is not a), None)
+            self.pair[:] = a, b
+        else:
+            if b not in others:
+                self.pair[1] = others[0] if others else None
+            self.meet()
+            a, b = self.pair
         top = tk.Frame(self.frame, bg=BG)
         top.pack(fill='x', pady=(0, 8))
         top.columnconfigure((0, 2), weight=1, uniform='s')
-        for i, (v, letter, ink) in enumerate(((a, 'A', A), (b, 'B', B))):
-            self.corner(top, i, v, letter, ink, all)
-        theme.Button(top, text='⇄', command=lambda: (self.pair.reverse(), self.show()), size=16, pady=8, padx=12, bg=SOFT, fg=TEXT).grid(row=0, column=1, padx=8)
+        self.corner(top, 0, a, A, own)
+        self.corner(top, 1, b, B, others)
+        if self.duel == 'self':
+            theme.Button(top, text='⇄', command=lambda: (self.pair.reverse(), self.show()), size=16, pady=8, padx=12, bg=SOFT, fg=TEXT).grid(row=0, column=1, padx=8)
+        else:
+            tk.Label(top, text='vs', bg=BG, fg=DIM, font=(FONT, 14, 'bold')).grid(row=0, column=1, padx=10)
+        if self.duel == 'other' and (self.how or self.source or not b):
+            self.guide()
         if not a or not b:
-            tk.Label(self.frame, text='ใส่ build ทั้งสองฝั่งก่อน: เลือกจากที่มีอยู่ หรือวางลิงก์ / โค้ด PoB', bg=BG, fg=DIM, font=(FONT, 14)).pack(pady=30)
+            tk.Label(self.frame, text='ต้องมีเวอร์ชันของคุณอย่างน้อย 2 เวอร์ชัน' if self.duel == 'self' else 'วาง build ของคนอื่นที่ฝั่ง B ก่อน' if a else 'เพิ่ม build ของคุณที่ "เวอร์ชันของฉัน" ก่อน', bg=BG, fg=DIM, font=(FONT, 14)).pack(pady=30)
             return
         row = tk.Frame(self.frame, bg=BG)
         row.pack(fill='x', pady=(0, 8))
@@ -219,44 +309,117 @@ class Page:
             return self.stats(row, a, b)
         da, db = (self.detail(v) for v in (a, b))
         if not da or not db:
-            who = ' และ '.join(n for n, d in (('A', da), ('B', db)) if not d)
+            who = ' และ '.join(n for n, d in zip(self.names, (da, db)) if not d)
             tk.Label(self.frame, text=f'ฝั่ง {who} ไม่มีโค้ด PoB เลยเทียบได้แค่ค่าพลัง · ถ้าอยากเทียบส่วนนี้ ให้ใส่เป็นลิงก์หรือโค้ด PoB', bg=BG, fg=GOLD, font=(FONT, 13)).pack(anchor='w', pady=14)
             return
         {'gear': self.gear, 'skills': self.skills, 'nodes': self.nodes}[self.part](da, db)
+
+    names = property(lambda self: ('A (ของเรา)', 'B (คนอื่น)') if self.duel == 'other' else ('A', 'B'))
+
+    def guide(self):
+        """How to bring a build from poe.ninja: two things to copy, with where the buttons are on that page."""
+        f = theme.card(self.frame, padx=16, pady=10)
+        f.pack(fill='x', pady=(0, 8))
+        f.columnconfigure((0, 1), weight=1, uniform='g')
+        top = tk.Frame(f, bg=CARD)
+        top.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, 6))
+        tk.Label(top, text='วิธีเอา build จาก poe.ninja มาเทียบ', bg=CARD, fg=ACCENT, font=(FONT, 14, 'bold')).pack(side='left')
+        tk.Label(top, text='เปิดหน้าตัวละครของคนนั้น แล้วคัดลอก 2 อย่าง ทำข้อไหนก่อนก็ได้', bg=CARD, fg=DIM, font=(FONT, 12)).pack(side='left', padx=12)
+        if self.source:
+            theme.Button(top, text='เปิดหน้านั้น ↗', command=lambda: webbrowser.open(self.source), size=11, pady=4, padx=10).pack(side='right')
+        page = '#1b1f2a'
+        for i, (title, where, after) in enumerate((('1. ลิงก์', 'กด Copy link มุมขวาบนของหน้า', 'ได้ชื่อตัวละคร และปุ่ม "ดูต้นทาง"'), ('2. โค้ด', 'ใต้ IMPORT CODE FOR PATH OF BUILDING กดไอคอนข้างช่องโค้ด', 'ได้ค่าพลัง ของ สกิล และ Passive'))):
+            c = tk.Frame(f, bg=CARD)
+            c.grid(row=1, column=i, sticky='nsew', padx=(0, 10) if not i else (10, 0))
+            done = not i and self.source
+            tk.Label(c, text=title + ('  ✓ ได้แล้ว: ' + cut(called({}, self.source), 26) if done else ''), bg=CARD, fg=GREEN if done else GOLD, font=(FONT, 13, 'bold')).pack(anchor='w')
+            tk.Label(c, text=where, bg=CARD, fg=TEXT, font=(FONT, 12)).pack(anchor='w')
+            p = tk.Canvas(c, width=420, height=74, bg=CARD, highlightthickness=0)       # a sketch of that part of the page
+            p.pack(anchor='w', pady=6)
+            p.create_rectangle(0, 0, 419, 73, fill=page, outline=theme.EDGE)
+            box = lambda x, y, w, h, text, fill='#262c3a', ink='#c9cfdb', line='': (p.create_rectangle(x, y, x + w, y + h, fill=fill, outline=line, width=2 if line else 1), p.create_text(x + w / 2, y + h / 2, text=text, fill=ink, font=(FONT, 10)))
+            if not i:
+                box(14, 20, 140, 32, 'Back to character list', '#3f8f68', '#ffffff')
+                box(222, 20, 78, 32, '☆ Favorite', '#3f8f68', '#ffffff')
+                box(310, 20, 92, 32, '⧉ Copy link', line=GOLD, ink='#ffffff')
+            else:
+                p.create_text(14, 15, text='IMPORT CODE FOR PATH OF BUILDING', fill='#9aa3b5', font=(FONT, 9, 'bold'), anchor='w')
+                box(14, 30, 170, 32, 'eNrtfWtz3Day6OfVr2…', '#12151d')
+                box(192, 30, 38, 32, '', line=GOLD)
+                p.create_rectangle(204, 38, 218, 55, outline='#ffffff')        # a clipboard
+                p.create_rectangle(208, 35, 214, 40, fill='#ffffff', outline='')
+                box(238, 30, 38, 32, '↗')
+                box(284, 30, 118, 32, 'Build Planner', ink='#62d39b')
+            r = tk.Frame(c, bg=CARD)
+            r.pack(anchor='w')
+            if not done:
+                theme.Button(r, text='แล้วกลับมากดตรงนี้เพื่อวาง', command=lambda: self.paste(1), size=11, pady=4, padx=12).pack(side='left', padx=(0, 10))
+            tk.Label(r, text=after, bg=CARD, fg=DIM, font=(FONT, 11)).pack(side='left')
 
     def detail(self, v):
         if v['time'] not in self.details:
             self.details[v['time']] = builds.detail(v)
         return self.details[v['time']]
 
-    def corner(self, top, i, v, letter, ink, all):
-        """One side: which build it is, or a link to another one."""
+    def corner(self, top, i, v, ink, all):
+        """One side: which build it is, and a box for a new one."""
         f = theme.card(top, padx=14, pady=8)
         f.grid(row=0, column=i * 2, sticky='nsew')
         r = tk.Frame(f, bg=CARD)
         r.pack(fill='x')
-        tk.Label(r, text=letter, bg=CARD, fg=ink, font=(FONT, 20, 'bold')).pack(side='left', padx=(0, 10))
+        tk.Label(r, text=self.names[i], bg=CARD, fg=ink, font=(FONT, 14 if self.duel == 'other' else 20, 'bold')).pack(side='left', padx=(0, 10))
+        guide = i and self.duel == 'other'
+        if guide and v:
+            sure(r, 'ลบ', lambda: (self.store.all.remove(v), self.store.save(), self.show())).pack(side='right', padx=(6, 0))
+            if v['link'].startswith(('https://', 'http://')):
+                theme.Button(r, text='ดูต้นทาง ↗', command=lambda: webbrowser.open(v['link']), size=11, pady=4, padx=10).pack(side='right', padx=(6, 0))
+        if self.duel == 'other' and not i and v and v is not all[0]:
+            theme.Button(r, text='ใช้เวอร์ชันล่าสุด', command=lambda: (self.choose(all[0]), self.show()), size=11, pady=4, padx=10).pack(side='right', padx=(6, 0))
         if all:
-            names = [f'{cut(o["name"], 34)}  ({time.strftime("%d/%m %H:%M", time.localtime(o["time"]))})' for o in all]
-            u = theme.Combobox(r, state='readonly', values=names, font=(FONT, 12), width=44)
+            names = [cut(o['name'], 60) for o in all] if guide else [f'{cut(o["name"], 40)}  ({time.strftime("%d/%m %H:%M", time.localtime(o.get("seen") or o["time"]))})' for o in all]
+            u = theme.Combobox(r, state='readonly', values=names, font=(FONT, 12), width=30)
             if v:
                 u.current(next(n for n, o in enumerate(all) if o is v))
             u.pack(side='left', fill='x', expand=True, ipady=3)
 
             def pick(_):
                 new = all[u.current()]
-                if new is self.pair[1 - i]:
-                    self.pair[1 - i] = self.pair[i]
-                self.pair[i] = new
+                if guide:
+                    self.pair[1] = new
+                    self.meet()
+                elif self.duel == 'other':
+                    self.choose(new)
+                else:
+                    if new is self.pair[1 - i]:
+                        self.pair[1 - i] = self.pair[i]
+                    self.pair[i] = new
                 self.show()
             u.bind('<<ComboboxSelected>>', pick)
             u.bind('<MouseWheel>', lambda e: 'break')       # else scrolling the page over it changes the build
+        if guide:
+            r = tk.Frame(f, bg=CARD)
+            r.pack(fill='x', pady=(6, 4))
+            self.address(r, lambda text: self.load(text, 1), 'ลิงก์ / โค้ด PoB ของคนอื่น', 'เก็บไว้เทียบ', 20, 1)
+            theme.Button(r, text='วางจากที่คัดลอกไว้', command=lambda: self.paste(1), size=12, pady=6, padx=12, bg=SOFT, fg=TEXT).pack(side='left', padx=(6, 0))
+            theme.Button(r, text='?', command=lambda: (setattr(self, 'how', not self.how), setattr(self, 'source', ''), self.show()), size=12, pady=6, padx=12, bg=theme.ON if self.how else SOFT, fg=TEXT).pack(side='left', padx=(6, 0))
+        if not v:
+            if self.duel == 'other' and not i:
+                tk.Label(f, text='ยังไม่มี build ของคุณ เพิ่มได้ที่ "เวอร์ชันของฉัน"', bg=CARD, fg=DIM, font=(FONT, 12)).pack(anchor='w', pady=6)
+            return
         r = tk.Frame(f, bg=CARD)
-        r.pack(fill='x', pady=(6, 4))
-        self.address(r, lambda text: self.load(text, i), 'หรือวางลิงก์ / โค้ด PoB ของ build อื่น', 'โหลด', 30, i)
-        if v:
-            who = ' '.join(x for x in (v['class'], f'เลเวล {v["level"]}' if v['level'] else '') if x)
-            tk.Label(f, text=' · '.join(x for x in (who, 'จาก ' + v['source'], 'build ของคนอื่น' if v.get('guide') else '') if x), bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
+        r.pack(fill='x', pady=(4, 0))
+        if guide:
+            if builds.site(v['link']):
+                theme.Button(r, text='โหลดจากต้นทางใหม่', command=lambda: self.load(v['link'], v), size=10, pady=3, padx=8, bg=SOFT, fg=TEXT).pack(side='right', padx=(6, 0))
+            for key, label, w in (('name', 'ชื่อ', 20), ('link', 'ต้นทาง', 24)):
+                tk.Label(r, text=label, bg=CARD, fg=DIM, font=(FONT, 11)).pack(side='left', padx=(0, 4))
+                e = entry(r, v[key], w)
+                e.configure(justify='left')
+                e.pack(side='left', padx=(0, 10), fill='x', expand=True)
+                for event in ('<Return>', '<FocusOut>'):
+                    e.bind(event, lambda _, e=e, key=key: self.rename(v, key, e.get()))
+        who = ' '.join(x for x in (v['class'], f'เลเวล {v["level"]}' if v['level'] else '') if x)
+        tk.Label(f if guide else r, text=' · '.join(x for x in (who, 'จาก ' + v['source']) if x), bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
 
     def stats(self, row, a, b):
         """All numbers of both, and how far B is from A."""
@@ -265,8 +428,8 @@ class Page:
         for key, *_ in builds.STATS:
             if key in x and key in y and abs(x[key] - y[key]) > max(1e-6, abs(x[key]) * 5e-4):
                 better[y[key] > x[key]] += 1
-        tk.Label(row, text=f'A สูงกว่า {better[0]} ค่า', bg=BG, fg=A, font=(FONT, 13, 'bold')).pack(side='left', padx=(16, 0))
-        tk.Label(row, text=f'B สูงกว่า {better[1]} ค่า', bg=BG, fg=B, font=(FONT, 13, 'bold')).pack(side='left', padx=12)
+        tk.Label(row, text=f'{self.names[0]} สูงกว่า {better[0]} ค่า', bg=BG, fg=A, font=(FONT, 13, 'bold')).pack(side='left', padx=(16, 0))
+        tk.Label(row, text=f'{self.names[1]} สูงกว่า {better[1]} ค่า', bg=BG, fg=B, font=(FONT, 13, 'bold')).pack(side='left', padx=12)
         if a['source'] != b['source']:
             tk.Label(row, text='⚠ มาจากคนละที่ DPS กับ Effective HP อาจต่างเพราะวิธีคิด', bg=BG, fg=GOLD, font=(FONT, 11)).pack(side='left')
         body = tk.Frame(self.frame, bg=BG)
@@ -282,7 +445,7 @@ class Page:
             f = theme.card(columns[at], padx=14, pady=6)
             f.pack(fill='x', pady=(0, 8))
             f.columnconfigure(1, weight=1)
-            for i, (text, ink, w) in enumerate(((group, ACCENT, 0), ('', DIM, 0), ('A', A, 95), ('B', B, 95), ('B ต่างจาก A', DIM, 150))):
+            for i, (text, ink, w) in enumerate(((group, ACCENT, 0), ('', DIM, 0), (self.names[0], A, 95), (self.names[1], B, 95), ('คนอื่นต่างจากเรา' if self.duel == 'other' else 'B ต่างจาก A', DIM, 150))):
                 f.columnconfigure(i, minsize=w)
                 if text:
                     tk.Label(f, text=text, bg=CARD, fg=ink, font=(FONT, 12, 'bold')).grid(row=0, column=i, columnspan=2 if not i else 1, sticky='w' if i < 2 else 'e')
@@ -312,7 +475,7 @@ class Page:
         f.pack(fill='x')
         f.columnconfigure(0, minsize=150)
         f.columnconfigure((1, 2), weight=1, uniform='p')
-        for i, (v, letter, ink) in enumerate(((self.pair[0], 'A', A), (self.pair[1], 'B', B)), 1):
+        for i, (v, letter, ink) in enumerate(((self.pair[0], self.names[0], A), (self.pair[1], self.names[1], B)), 1):
             tk.Label(f, text=f'{letter} · {cut(v["name"], 44)}', bg=BG, fg=ink, font=(FONT, 13, 'bold')).grid(row=0, column=i, sticky='w', padx=(8, 0))
 
     def gear(self, da, db):
@@ -376,25 +539,40 @@ class Page:
         if same and not self.every:
             tk.Label(self.frame, text='เหมือนกัน: ' + ', '.join(same), bg=BG, fg=DIM, font=(FONT, 11)).pack(anchor='w')
 
+    def map(self, parent, w, h, x, y, looked, says):
+        """The tree with a line of words over it. looked: what it is of, to come back to the same place"""
+        r = tk.Frame(parent, bg=CARD)
+        r.pack(fill='x', pady=(0, 6))
+        for text, ink in says:
+            tk.Label(r, text='● ' + text, bg=CARD, fg=ink, font=(FONT, 12, 'bold')).pack(side='left', padx=(0, 14))
+        tree = treewin.View(parent, w, h, x, y, (A, B, BOTH), self.seen[1] if self.seen[0] == looked else None, lambda at: setattr(self, 'seen', (looked, at)))
+        tree.pack()
+        theme.Button(r, text='พอดีจอ', command=tree.whole, size=11, pady=4, padx=10, bg=SOFT, fg=TEXT).pack(side='right')
+        tk.Label(r, text='ลาก = เลื่อน · ล้อ = ซูม', bg=CARD, fg=DIM, font=(FONT, 11)).pack(side='right', padx=10)
+        return tree
+
     def nodes(self, da, db):
-        """Passive points that only one side took; the notables by name."""
+        """The tree with the points of both, and the notables by name; a click on a name goes there."""
         x, y = da['nodes'], db['nodes']
         body = tk.Frame(self.frame, bg=BG)
-        body.pack(fill='x', pady=(4, 0))
-        body.columnconfigure((0, 1), weight=1, uniform='n')
-        for i, (mine, other, ink, who) in enumerate(((x, y, A, 'A'), (y, x, B, 'B'))):
-            f = theme.card(body, padx=14, pady=8)
-            f.grid(row=0, column=i, sticky='nsew', padx=(0, 4) if not i else (4, 0))
-            only = mine - other
-            names = sorted({builds.NOTABLES[n] for n in only if n in builds.NOTABLES})
-            tk.Label(f, text=f'{who} · {cut(self.pair[i]["name"], 28)}:  ใช้ {len(mine)} จุด · ไม่มีในอีกฝั่ง {len(only)} จุด', bg=CARD, fg=ink, font=(FONT, 14, 'bold')).grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 4))
+        body.pack(fill='both')
+        body.columnconfigure(0, weight=1)
+        self.stage.update_idletasks()
+        room = self.stage.winfo_width() - 380, max(430, self.stage.winfo_height() - self.frame.winfo_reqheight() - 40)
+        left, right = theme.card(body, padx=10, pady=8), tk.Frame(body, bg=BG)
+        left.grid(row=0, column=0, sticky='nw')
+        right.grid(row=0, column=1, sticky='new', padx=(8, 0))
+        tree = self.map(left, room[0] - 40, room[1] - 60, x, y, (self.duel, *(v['time'] for v in self.pair)), ((f'เฉพาะ {self.names[0]} {len(x - y)}', A), (f'เฉพาะ {self.names[1]} {len(y - x)}', B), (f'เหมือนกัน {len(x & y)}', BOTH)))
+        for who, some, ink in ((f'เฉพาะ {self.names[0]}', x - y, A), (f'เฉพาะ {self.names[1]}', y - x, B), ('เหมือนกัน', x & y, BOTH)):
+            names = sorted({builds.NOTABLES[n] for n in some if n in builds.NOTABLES})
+            f = theme.card(right, padx=12, pady=6)
+            f.pack(fill='x', pady=(0, 6))
+            tk.Label(f, text=f'{who} · {len(names)} notable', bg=CARD, fg=ink, font=(FONT, 12, 'bold'), width=30, anchor='w').grid(row=0, column=0, columnspan=2, sticky='w')
             f.columnconfigure((0, 1), weight=1, uniform='m')
             for n, name in enumerate(names):
-                tk.Label(f, text='◆ ' + name, bg=CARD, fg=TEXT, font=(FONT, 12)).grid(row=1 + n // 2, column=n % 2, sticky='w')
-            if not names:
-                tk.Label(f, text='ไม่มี notable ที่ต่าง', bg=CARD, fg=DIM, font=(FONT, 12)).grid(row=1, column=0, sticky='w')
-        shared = sorted({builds.NOTABLES[n] for n in x & y if n in builds.NOTABLES})
-        tk.Label(self.frame, text=f'เหมือนกัน {len(x & y)} จุด รวม {len(shared)} notable: ' + ', '.join(shared), bg=BG, fg=DIM, font=(FONT, 11), wraplength=1380, justify='left').pack(anchor='w', pady=(8, 0))
+                l = tk.Label(f, text=cut(name, 20), bg=CARD, fg=TEXT, font=(FONT, 11), cursor='hand2')
+                l.grid(row=1 + n // 2, column=n % 2, sticky='w')
+                l.bind('<Button-1>', lambda _, name=name: tree.go(name))
 
     def versions(self, body, all):
         f = tk.Frame(body, bg=BG)
@@ -404,7 +582,7 @@ class Page:
             on, s = v is self.view, v['stats']
             c = theme.card(f, padx=12, pady=5, bg=theme.ON if on else CARD)
             c.pack(fill='x', pady=(0, 5))
-            tk.Label(c, text=('◇ ' if v.get('guide') else '') + cut(v['name'], 26), bg=c['bg'], fg='#ffffff' if on else TEXT, font=(FONT, 12, 'bold'), width=28, anchor='w').pack(anchor='w')
+            tk.Label(c, text=cut(v['name'], 26), bg=c['bg'], fg='#ffffff' if on else TEXT, font=(FONT, 12, 'bold'), width=28, anchor='w').pack(anchor='w')
             tk.Label(c, text=time.strftime('%d/%m %H:%M', time.localtime(v['time'])) + f' · Life {builds.short(s.get("life", 0))} · DPS {builds.short(s.get("dps", 0))}', bg=c['bg'], fg='#d9c9ff' if on else DIM, font=(FONT, 10)).pack(anchor='w')
             for w in (c, *c.winfo_children()):
                 w.configure(cursor='hand2')
@@ -426,7 +604,7 @@ class Page:
             e.pack(side='left', padx=(0, 14))
             for event in ('<Return>', '<FocusOut>'):
                 e.bind(event, lambda _, e=e, key=key: self.rename(v, key, e.get()))
-        sure(a, 'ลบ', lambda: (all.remove(v), self.store.save(), self.show())).pack(side='right')
+        sure(a, 'ลบ', lambda: (self.store.all.remove(v), self.store.save(), self.show())).pack(side='right')
         if v['code']:
             b = theme.Button(a, text='คัดลอก PoB', size=11, pady=3, padx=9, bg=SOFT, fg=TEXT)
             b.command = lambda: (self.frame.clipboard_clear(), self.frame.clipboard_append(v['code']), b.configure(text='คัดลอกแล้ว'))
@@ -450,7 +628,7 @@ class Page:
             tk.Label(f, text='⚠ สองเวอร์ชันมาจากคนละที่ (PoB กับ poe.ninja) DPS และ Effective HP อาจต่างเพราะวิธีคิด ไม่ใช่เพราะของ', bg=CARD, fg=GOLD, font=(FONT, 11)).pack(anchor='w', pady=(4, 0))
 
     def rename(self, v, key, text):
-        if text.strip() != v[key] and (text.strip() or key == 'note'):
+        if text.strip() != v[key] and (text.strip() or key != 'name'):
             v[key] = text.strip()
             self.store.save()
             self.stage.after_idle(self.show)

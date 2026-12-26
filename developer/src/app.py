@@ -28,10 +28,12 @@ import lang
 import logo
 import mapper
 import overlay
+import pipwin
 import playwin
 import predictwin
 import prices
 import runwin
+import soft
 import taskbar
 import theme
 import update
@@ -96,6 +98,7 @@ class App:
         self.overlay = overlay.Overlay(root)
         self.overlay.keys = hotkeys.Keys(settings().get('keys'))
         self.overlay.play = lambda: self.play.turn_on(not self.play.frame)
+        self.overlay.pip = lambda: self.pip.turn_on(not self.pip.win)
         self.key_names()
         self.overlay.parts = {k: v.get() for k, v in self.parts.items()}
         self.pick_options(save=False)
@@ -110,6 +113,7 @@ class App:
         self.overlay.note = self.farming.rounds.stamp
         self.overlay.on_bag, self.overlay.on_rich = self.board.bag, self.board.rich
         self.farming.rounds.playing = overlay.running
+        self.farming.uniques = lambda: {n: i.get('url') or '' for n, i in self.overlay.reader.items.items() if i.get('unique')} if self.overlay.reader else {}
         self.overlay.on_stash, self.overlay.on_market = self.see_stash, lambda: self.board.market()
         self.farming.rounds.alarm = overlay.beep
         self.overlay.on_gold, self.overlay.on_ritual = self.farming.rounds.gold, self.farming.rounds.ritual
@@ -192,6 +196,7 @@ class App:
         r.iconbitmap(default=str(pathlib.Path(__file__).parent / 'logo.ico'))
         r.configure(bg=BG)
         theme.combo_style(r, ttk)
+        theme.thai_keys(r)
         r.columnconfigure(0, weight=1)
         r.rowconfigure(1, weight=1)
         head, middle, right = (tk.Frame(r, bg=BG) for _ in range(3))
@@ -229,12 +234,16 @@ class App:
         self.logging.on_open = lambda: self.page('log')
         self.building = buildwin.Page(self.pages['build'], settings, save_settings)
         self.guessing = predictwin.Page(self.pages['predict'], self.price_of, self.crafting.data.names, settings, save_settings, self.crafting.art, self.crafting.data.art)
-        self.crafting.others += [self.farming.fill, lambda: self.showing == 'predict' and self.guessing.show()]     # pictures came
+        self.crafting.others += [lambda: self.states.clear(), self.farming.fill, lambda: self.showing == 'predict' and self.guessing.show()]     # pictures came
         self.dash = dashwin.Dash(self.pages['home'], self.farming.rounds, self.logging, self.begin, self.open_day)
+        self.watch()
         self.page('home')
         self.board = board.Board(r, right, self.price_of, self.crafting.data.names, settings, save_settings, self.farming.got)
         self.board.rounds, self.farming.rounds.board = self.farming.rounds, self.board
         self.play = playwin.Play(r, self.farming.rounds, self.board)
+        self.pip = pipwin.Pip(r, self.farming.rounds, settings, save_settings, monitors)
+        self.play.pip, self.pip.back = self.pip.turn_on, self.play.turn_on
+        self.farming.rounds.pip = self.pip.turn_on
         self.farming.on_open = lambda: self.showing == 'farm' or self.page('farm')
         r.bind('<F11>', lambda e: r.attributes('-fullscreen', not r.attributes('-fullscreen')))
         r.bind('<Escape>', lambda e: self.play.turn_on(False) if self.play.frame else r.attributes('-fullscreen', False))
@@ -282,7 +291,7 @@ class App:
             self.menu = None
             self.root.unbind('<Button-1>', self.leave)
 
-    showing, later = None, None
+    showing = None
 
     def swap(self, key):
         self.showing, new = key, self.pages[key]
@@ -290,14 +299,48 @@ class App:
             new.place(x=0, y=0, relwidth=1, relheight=1)
             new.lower()
             new.update_idletasks()
-        its = {'home': self.dash, 'farm': self.farming, 'predict': self.guessing, 'log': self.logging, 'build': self.building}.get(key)
-        if its:
+        its = self.drawn_by(key)
+        if its and self.state(key) != self.states.get(key):      # else it is as it was left: nothing to draw
             its.show()
         theme.settle(new)
         new.lift()
         for f in self.pages.values():
             if f is not new:
                 f.place_forget()
+
+    def drawn_by(self, key):
+        return {'home': self.dash, 'farm': self.farming, 'predict': self.guessing, 'log': self.logging, 'build': self.building}.get(key)
+
+    def watch(self):
+        """Remembers for each page what it was drawn from, whoever draws it."""
+        self.states = {}
+        for key in ('home', 'farm', 'predict', 'log', 'build'):
+            its = self.drawn_by(key)
+
+            def show(key=key, draw=its.show):
+                draw()
+                self.states[key] = self.state(key)
+            its.show = show
+
+    def state(self, key):
+        """What a page shows, short: when it is another one, the page has to be drawn again."""
+        r, store, w = self.rates(), self.farming.rounds.store, self.logging.wealth
+        out = [self.middle.winfo_width(), self.middle.winfo_height(), round(r['divine'], 1), round(r['exalted'], 3), len(self.farming.pictures), time.strftime('%x')]
+        if key in ('home', 'log', 'farm'):
+            live = store.live
+            out += [hash(repr([x.d for x in store.past])), live and (id(live), live.d['count'], round(live.net, 1)), w and hash(repr(w.d['points'][-3:]))]
+        if key == 'log':
+            g = self.logging
+            out += [str(g.view)[:80], g.every, g.day, g.at, g.only, g.whole, settings().get('log_look')]
+        elif key == 'farm':
+            f = self.farming
+            out += [f.reading and f.reading.key, f.counting, f.data and f.data['time'], hash(repr([settings().get(k) for k in settings() if k != 'page']))]
+        elif key == 'build':
+            b = self.building
+            out += [hash(repr(b.store.all)), b.duel, b.falling, b.part, b.mapped, b.stage.winfo_width(), len(b.falls.store.all)]
+        elif key == 'predict':
+            out += [id(self.guessing.forecast), hash(repr(self.guessing.record and self.guessing.record.score()))]
+        return out
 
     def page(self, key):
         if self.side:
@@ -307,11 +350,12 @@ class App:
             b.configure(bg=ON if k == key else SOFT, fg='#ffffff' if k == key else DIM)
         self.more.configure(text=f'{MORE[key]} ▾' if key in MORE else 'เพิ่มเติม ▾', bg=ON if key in MORE else SOFT, fg='#ffffff' if key in MORE else DIM)
         if self.showing == key or not self.showing:
+            self.states.pop(key, None)
             self.swap(key)
         else:
             head = self.head.master
             head.update_idletasks()     # the button answers at once
-            theme.fader.over(self.middle, lambda: self.swap(key))
+            theme.fader.over(self.middle, lambda: self.swap(key), key=key, was=self.showing)
         if key != 'settings':
             save_settings(page=key)
 
@@ -349,8 +393,8 @@ class App:
         self.high.pack(fill='x', pady=(2, 4))
         self.high.bind('<<ComboboxSelected>>', self.pick_options)
         self.flags = {}
-        for k, name in (('stack', 'คิดราคาทั้งกอง (มี = นำหน้า)'), ('sums', 'แสดงยอดรวมกระเป๋าและแท็บ Stash'), ('sound', 'เสียงเตือนของแพงใน Ritual')):
-            v = self.flags[k] = tk.BooleanVar(value=settings().get(k, True) is not False)
+        for k, name in (('stack', 'คิดราคาทั้งกอง'), ('sums', 'แสดงยอดรวมกระเป๋าและแท็บ Stash'), ('sound', 'เสียงเตือนของแพงใน Ritual'), ('coins', 'ราคาในเกมใช้รูปเหรียญแทน c d ex')):
+            v = self.flags[k] = tk.BooleanVar(value=settings().get(k, k != 'coins') is not False)
             theme.check(r, name, v, self.pick_options).pack(fill='x')
         v = self.soft = tk.BooleanVar(value=settings().get('soft', True) is not False)
         theme.check(r, 'ภาพเคลื่อนไหว: โลโก้ตอนเปิด และตอนเปลี่ยนหน้า', v, self.pick_soft).pack(fill='x')
@@ -497,6 +541,7 @@ class App:
         new = {'least': LEAST[self.least.get()], 'high': HIGH[self.high.get()], **{k: v.get() for k, v in self.flags.items()}}
         for k, v in new.items():
             setattr(self.overlay, k, v)
+        self.overlay.draw(None, [])       # all labels again
         self.overlay.next = 0
         if save:
             save_settings(**new)
@@ -699,7 +744,7 @@ class App:
         put(self.sub, text=sub.format(o.count))
         put(self.switch, text=('เปิดอยู่' if o.on else 'ปิดอยู่') + o.keys.label('on'),
             bg=ON if o.on else SOFT, fg=TEXT)
-        put(self.hush, text='ราคาในเกม: ซ่อน' if o.quiet else 'ราคาในเกม: แสดง', bg=SOFT if o.quiet else ON, fg=DIM if o.quiet else TEXT)
+        put(self.hush, text='ราคาในเกม: ปิด' if o.quiet else 'ราคาในเกม: เปิด', bg=SOFT if o.quiet else ON, fg=DIM if o.quiet else TEXT)
         put(self.lamp, fg=colour)
         if rd:
             at = time.strftime('%d/%m %H:%M', time.localtime(prices.price_file(self.league).stat().st_mtime))
@@ -818,6 +863,7 @@ def main():
     root.iconbitmap(default=str(pathlib.Path(__file__).parent / 'logo.ico'))
     place(root)
     theme.dark_title(root)
+    theme.fader = soft.Fader()
     intro = None
     if settings().get('soft', True) is not False:
         try:

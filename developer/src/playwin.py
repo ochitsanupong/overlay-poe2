@@ -2,6 +2,7 @@
 import time
 import tkinter as tk
 
+import logo
 import runs
 import theme
 from journal import clock
@@ -15,6 +16,7 @@ class Play:
     def __init__(self, root, rounds, board):
         self.root, self.rounds, self.board = root, rounds, board
         self.frame, self.size, self.next = None, None, 0
+        self.pip = lambda: None     # opens the small window in place of this
         self.whole, self.drawn = False, None        # the loot of all maps of the session, not of this one; what is drawn of it
 
     def turn_on(self, on=True):
@@ -33,9 +35,11 @@ class Play:
         f.place(x=0, y=0, relwidth=1, relheight=1)
         top = tk.Frame(f, bg=BG)
         top.pack(fill='x')
+        logo.Turning(top, px(46), still=not theme.fader.on).pack(side='left', padx=(0, px(26)))
         self.what = tk.Label(top, bg=BG, fg=GOLD, font=(FONT, big(22), 'bold'))
         self.what.pack(side='left')
         theme.Button(top, text='✕ ออกจากโหมดเล่น', command=lambda: self.turn_on(False), size=big(14), pady=px(8), bg=SOFT, fg=TEXT).pack(side='right')
+        theme.Button(top, text='▫ จอเล็ก (PiP)', command=lambda: (self.close(), self.pip()), size=big(14), pady=px(8), bg=SOFT, fg=TEXT).pack(side='right', padx=(0, 10))
         self.stop = theme.Button(top, text='■ จบฟาร์ม', command=lambda: (self.close(), self.rounds.finish()), size=big(14), pady=px(8), bg='#c23a4e')
         self.hold = theme.Button(top, text='พัก', command=self.rounds.pause, size=big(14), pady=px(8))
         self.do = theme.Banner(f, big(34), big(15), 16, px(8))

@@ -99,11 +99,14 @@ class Buy:
         """Pieces used up by one map, on average."""
         return self.n * self.share / self.uses
 
-    def need(self, maps, each=None):
-        """Pieces to buy for so many maps. each: the player's own number in place of the usual one"""
-        if each is not None:
-            return math.ceil(each * maps - 1e-9)
-        return self.n * math.ceil(math.ceil(maps * self.share) / self.uses) if self.n else 0
+    @property
+    def word(self):
+        return 'ใบ' if 'Tablet' in self.amount + self.item or 'แผ่น' in self.amount or 'Waystone' in self.item else 'ชิ้น'
+
+    def plan(self, maps, put, lasts):
+        """(pieces to buy for so many maps, pieces a map on average, maps that are left on them) put: pieces at once; lasts: maps that each is good for"""
+        rounds = math.ceil(maps * self.share / lasts - 1e-9) if put else 0
+        return rounds * put, put * self.share / lasts, int(rounds * lasts / self.share - maps + 1e-9) if put else 0
 
 
 def bulk(tag):
@@ -221,21 +224,21 @@ def sets(farm):
 
 # maps an hour and costs a map in divines behind the figures of the guides (profit an hour / profit a map)
 PACE = {'expedition': (9.3, 1.3), 'ritual': (10, .8), 'breach': (9.8, .16), 'abyss': (10, .023), 'essence': (20, .044)}
-UNITS = {'c': 'chaos', 'div': 'divine', 'ex': 'exalted'}
+UNITS = {'c': 'chaos', 'd': 'divine', 'ex': 'exalted'}
 
 
-def costs(things, maps, price, own=None):
-    """(chaos for all, chaos a map, [things without a price]) price: (Buy) -> chaos or None; own: {key: the player's pieces a map}"""
-    own, total, each, missing = own or {}, 0, 0, []
+def costs(things, maps, price, put=None, lasts=None):
+    """(chaos for all, chaos a map, [things without a price]) price: (Buy) -> chaos of one, or None; put, lasts: (Buy) -> see Buy.plan()"""
+    total, each, missing = 0, 0, []
     for b in things:
-        used = own.get(b.key, b.each)
+        many, used, _ = b.plan(maps, put(b) if put else b.n, lasts(b) if lasts else b.uses)
         if not used:
             continue
         p = price(b)
         if p is None:
             missing.append(b)
         else:
-            total += p * b.need(maps, own.get(b.key))
+            total += p * many
             each += p * used
     return total, each, missing
 
@@ -366,10 +369,29 @@ def rank(data, hard=5, budget=1e9, by='rate', mine=None):
     return sorted(out, key=lambda r: (r[4], keys[by](r)), reverse=True)
 
 
+def moved(used, noted):
+    """What was kept as pieces a map (0.3 tablets) as pieces that are put in at once: ({'farm/set': {Buy.key: pieces}}, prices to type again).
+    One tablet a map or more is the older way, with the share of one map typed as the price: nobody can tell what the tablet cost."""
+    out, ask = {}, set()
+    for k, own in used.items():
+        key, _, level = k.partition('/')
+        if key not in CONTENT and key not in STYLE or level not in LEVELS:
+            continue
+        for b in sets(key)[level]:
+            v = own.get(b.key)
+            if v is None:
+                continue
+            old = b.uses > 1 and v >= 1
+            out.setdefault(k, {})[b.key] = max(1, round(v if old else v * b.uses / b.share)) if v else 0
+            if old and b.key in noted and not noted[b.key].get('offers'):
+                ask.add(b.key)
+    return out, ask
+
+
 def split(chaos, rates):
     """(number, unit) to show a price in a box"""
     if chaos is None:
         return '', 'c'
     if chaos >= rates['divine']:
-        return f'{chaos / rates["divine"]:.3g}', 'div'
+        return f'{chaos / rates["divine"]:.3g}', 'd'
     return (f'{chaos:.3g}', 'c') if chaos >= .5 else (f'{chaos / rates["exalted"]:.3g}', 'ex')

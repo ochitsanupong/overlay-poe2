@@ -78,6 +78,36 @@ def wordmark(high, back):
     return im.convert('RGB')
 
 
+class Turning(tk.Frame):
+    """The name with an O that turns slowly, for as long as it is seen"""
+    STEPS, EACH = 100, 45      # pictures of one turn; ms
+
+    def __init__(self, parent, high, still=False):
+        super().__init__(parent, bg=parent['bg'])
+        rest, foot = letters('verlay', round(high * .8), theme.TEXT)
+        self.at, self.shown = 0, {}
+        self.big = ring(2 * high)
+        self.o = tk.Label(self, bg=self['bg'], bd=0)
+        self.o.pack(side='left', anchor='n')
+        im = Image.new('RGBA', (rest.width, max(high, round(high * .96) - foot + rest.height)), self['bg'])
+        im.alpha_composite(rest, (0, max(0, round(high * .96) - foot)))
+        self.rest = ImageTk.PhotoImage(im.convert('RGB'), master=self)
+        tk.Label(self, image=self.rest, bg=self['bg'], bd=0).pack(side='left', anchor='n', padx=(round(high * .05), 0))
+        self.high, self.still = high, still
+        self.turn()
+
+    def turn(self):
+        if self.at not in self.shown:
+            o = self.big.rotate(-360 * self.at / self.STEPS, resample=Image.BICUBIC).resize((self.high, self.high), Image.LANCZOS)
+            im = Image.new('RGBA', o.size, self['bg'])
+            im.alpha_composite(o)
+            self.shown[self.at] = ImageTk.PhotoImage(im.convert('RGB'), master=self)
+        self.o.configure(image=self.shown[self.at])
+        self.at = (self.at + 1) % self.STEPS
+        if not self.still:
+            self.after(self.EACH, self.turn)
+
+
 class Intro:
     """The O draws itself, the name follows, then who made it. Lies in the window until the pages are there."""
     LAST = 1.15
@@ -141,10 +171,10 @@ class Intro:
         whole = Image.new('RGB', (self.w, self.h), theme.BG)
         last = self.frame(1)
         whole.paste(last, (self.label.winfo_x(), self.label.winfo_y()))
-        self.covered = (self.root.winfo_width(), self.root.winfo_height()) == (self.w, self.h) and theme.fader.cover(self.root, whole)
+        self.covered = (self.root.winfo_width(), self.root.winfo_height()) == (self.w, self.h) and theme.fader.cover(self.root, whole, hold=30)
 
     def leave(self):
         """The program is there: the name fades away over it."""
         self.label.destroy()
         if self.covered:
-            theme.fader.uncover(self.root, last=.55)
+            theme.fader.uncover(last=.45)

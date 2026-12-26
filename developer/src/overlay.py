@@ -9,13 +9,14 @@ import os
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '2')   # before numpy loads: leave the CPU to the game
 
 import pathlib
+import re
 import time
 import tkinter as tk
 from ctypes import wintypes
 
 import cv2
 import numpy as np
-from PIL import ImageGrab
+from PIL import Image, ImageDraw, ImageFont, ImageGrab, ImageTk
 
 import digits
 import exchange
@@ -23,6 +24,7 @@ import expedition
 import hotkeys
 import match as M
 import stash
+import theme
 
 TITLE = 'Path of Exile 2'
 TICK, QUICK, CALM = 400, 250, 600  # CALM: while nothing is shown and things are only recorded; ms between looks at the screen, and while labels show or the bag is open
@@ -30,6 +32,8 @@ TICK, QUICK, CALM = 400, 250, 600  # CALM: while nothing is shown and things are
 BAG_TOP, BAG_X, BAG_Y, BAG_CELLS = (390, 8), 648.3, 591.6, (12, 5)
 HIGH = '#c44dff'                    # frame of an expensive item
 KEY = '#010203'                     # this colour is see-through
+COIN = {'d': 'Divine Orb', 'c': 'Chaos Orb', 'ex': 'Exalted Orb'}      # what the end of a price stands for
+PALE, FAINT, SHADE = '#e9e5dc', '#aaa69d', '#0b0b0d'     # numbers over items: from 1 chaos, below; around them
 ANCHOR = (283, 137, 40)             # x, y, size at 1080: the round "i" button of the Favours window
 MARK = .6                           # fit of the sign of a deferred item; other things in the window stay below .5
 MOVES = ((0, 0), (-84, 42))         # the Favours window with keyboard, and with a controller (measured on a grab)
@@ -280,7 +284,7 @@ class Reader:
         """read() as [(x, bottom y, text, colour, anchor)] in the game window."""
         got = self.read(img)
         gx, gy = self.gx + self.move[0] * self.k, self.gy + self.move[1] * self.k
-        return [(gx + (c + w / 2) * self.cell, gy + (r + 1) * self.cell - 1, text, colour, 's') for c, r, w, text, colour in got]
+        return [(gx + (c + w) * self.cell, gy + (r + 1) * self.cell, text, colour, 'item') for c, r, w, text, colour in got]
 
     def expedition(self, img, book=None):
         """The same for the rune book: price of the whole reward, (of one), and its name to compare with the row."""
@@ -322,7 +326,7 @@ class Reader:
                         n = t.places[name][2] * self.k
                         count = self.digits.read(img, x - n / 2, y - n, n, self.cell)
                         self.details.append((name, self.items[name]['chaos'], count, (x - n / 2, y - n, n, n)))
-                        out.append((x, y, *self.value(name, count), 's'))
+                        out.append((x + n / 2, y, *self.value(name, count), 'item'))
                     self.tab = f'{p}:{t.places[found[0][0]][3]}', self.details
                     break
         self.last = tuple(parts.items()), small, out
@@ -330,7 +334,7 @@ class Reader:
 
     def exchange(self, img, market=None):
         """The same for the item list of the Currency Exchange, img a grab of market.box(): price of one."""
-        return [(x, y, *self.label(hit), 's') for hit, x, y in (market or self.market).read(img)]
+        return [(x, y, *self.label(hit), 'middle') for hit, x, y in (market or self.market).read(img)]
 
     def expensive(self, found):
         return [f for f in found if self.high and f[1] * (f[2] or 1 if self.stack else 1) >= self.high]
@@ -432,7 +436,7 @@ class Bag(Reader):
         b, k = self.boxes()[1], self.k
         gx, gy = -BAG_X * k + self.at[0], BAG_Y * k + self.at[1]
         got = self.scan(img, gx - b[0], gy - b[1], *BAG_CELLS)
-        return [(gx + (c + w / 2) * self.cell, gy + (r + 1) * self.cell - 1, text, colour, 's') for c, r, w, text, colour in got]
+        return [(gx + (c + w) * self.cell, gy + (r + 1) * self.cell, text, colour, 'item') for c, r, w, text, colour in got]
 
 
 def rounded(x0, y0, x1, y1, r):
@@ -459,11 +463,61 @@ def cover(k, size):
     return {(k[0] + i, k[1] + j) for i in range(size[0]) for j in range(size[1])}
 
 
+class Plates:
+    """Prices as they lie on an item: a pale number with a soft dark edge, and the coin it is counted in. No box."""
+
+    def __init__(self):
+        self.made, self.coins, self.cell = {}, {}, 0
+
+    def coin(self, items, kind, size):
+        icon = items.get(COIN[kind], {}).get('icon')
+        if icon is None or icon.shape[2] != 4:
+            return None
+        im = Image.fromarray(cv2.cvtColor(icon.astype(np.uint8), cv2.COLOR_BGRA2RGBA))
+        im = im.crop(im.getchannel('A').point(lambda v: 255 * (v > 40)).getbbox())
+        im.thumbnail((size, size), Image.LANCZOS)
+        return im
+
+    def get(self, items, text, colour, cell, master, coins=False):
+        """A picture for `text` like '=2.3d', '~12c?' or '1c-3d?'"""
+        if (cell, coins) != self.cell:
+            self.made, self.coins, self.cell = {}, {}, (cell, coins)
+        if (text, colour) not in self.made:
+            size = max(11, round(cell * .26))
+            font = ImageFont.truetype(str(pathlib.Path(__file__).parent / 'font-bold.ttf'), size)
+            high, edge = round(size * 1.3), max(1, round(size / 11))
+            im = Image.new('RGBA', (cell * 6, high + 2 * edge + 2), (0, 0, 0, 0))
+            d, x, base = ImageDraw.Draw(im), edge + 1, high - round(size * .2)
+            ink = FAINT if text.lstrip('=~').startswith('<') or text.rstrip('?').endswith('ex') and '-' not in text else PALE
+            for part in re.findall(r'[\d.<]+(?:ex|d|c)|.', text.lstrip('=')):
+                m = re.fullmatch(r'([\d.<]+)(ex|d|c)', part)
+                word, kind = m.groups() if m else (part, None)
+                word = word[:-2] if word.endswith('.0') else word
+                if coins and kind and kind not in self.coins:
+                    self.coins[kind] = self.coin(items, kind, round(size * 1.12))
+                coin = self.coins.get(kind)
+                word = word if coin or not kind else word + kind
+                d.text((x, base), word, font=font, fill=ink, anchor='ls', stroke_width=edge, stroke_fill=SHADE)
+                x += round(d.textlength(word, font=font))
+                if coin:
+                    im.alpha_composite(coin, (x + edge + 1, max(0, round(base - size * .36 - coin.height / 2))))
+                    x += edge + 1 + coin.width
+            im = im.crop((0, 0, min(im.width, x + edge + 1), im.height))
+            # the window knows only see-through or not: half clear pixels go dark, as a shadow
+            back = Image.new('RGBA', im.size, SHADE)
+            back.alpha_composite(im)
+            out = Image.new('RGB', im.size, KEY)
+            out.paste(back.convert('RGB'), (0, 0), im.getchannel('A').point(lambda v: 255 * (v > 110)))
+            self.made[text, colour] = ImageTk.PhotoImage(out, master=master)
+        return self.made[text, colour]
+
+
 class Overlay:
     """The see-through window over the game. `status` says what it is doing, for the control window."""
 
     on_market = staticmethod(lambda: None)          # called while the list of the Currency Exchange is open
     on_stash = staticmethod(lambda *a: None)        # called with Reader.tab while a special stash tab is open
+    coins = False       # pictures of the coins in place of c, d and ex
     quiet = hidden = False      # quiet: reads and records, but shows nothing over the game; hidden: its window is away
     note = staticmethod(lambda: None)       # gives (text, colour) for the open bag, or None
     on_frame = staticmethod(lambda frame: None)     # called with each grab of the game
@@ -477,7 +531,8 @@ class Overlay:
         self.heard = set()              # items of the Favours window that made it already
         self.parts = {}                 # {'favours' | 'expedition' | 'exchange' | a stash.PART value: False} hides that one
         self.on_bag = self.on_rich = lambda *a: None    # called with Reader.details of the bag at each look, and with new expensive items in Favours
-        self.craft = self.play = None   # called for their key
+        self.craft = self.play = self.pip = None   # called for their key
+        self.plates = Plates()
         self.keys, self.title = hotkeys.Keys(), root.title()      # keys that count while the game or this program is in front
         self.items, self.area, self.missed = {}, None, False     # {what: canvas ids}, part of the game the window covers, see draw()
         self.root = tk.Toplevel(root)
@@ -511,14 +566,51 @@ class Overlay:
     def act(self, action):
         if action == 'on':
             self.toggle()
+            self.tell('โปรแกรมช่วยเล่น', self.on)
         elif action == 'quiet':
             self.hush(not self.quiet)
             self.on_quiet(self.quiet)
+            self.tell('ราคาในเกม', not self.quiet)
         elif action == 'craft' and self.craft:
             self.craft()
         elif action == 'play' and self.play:
             self.play()
+        elif action == 'pip' and self.pip:
+            self.pip()
 
+    def tell(self, text, on):
+        """Says over the game for a moment what a key did. In a window of its own, as the other one may be away."""
+        rect = game_rect()
+        if not rect:
+            return
+        if not self.sign:
+            w = self.sign = tk.Toplevel(self.root.master, bg=KEY)
+            w.withdraw()
+            w.overrideredirect(True)
+            w.attributes('-topmost', True, '-transparentcolor', KEY)
+            w.said = tk.Canvas(w, bg=KEY, highlightthickness=0)
+            w.said.pack()
+            w.update_idletasks()
+            h = user32.GetAncestor(w.winfo_id(), 2)
+            user32.SetWindowLongPtrW(h, -20, user32.GetWindowLongPtrW(h, -20) | 0x80000 | 0x20 | 0x80 | 0x08000000)
+            user32.SetWindowDisplayAffinity(wintypes.HWND(h), 0x11)
+            w.job = None
+        w, c = self.sign, self.sign.said
+        if w.job:
+            w.after_cancel(w.job)
+        size = max(16, round(rect[3] / 48))
+        c.delete('all')
+        a = c.create_text(0, 0, text=text + ': ', anchor='w', fill=PALE, font=(theme.FONT, -size, 'bold'))
+        c.create_text(c.bbox(a)[2], 0, text='เปิด' if on else 'ปิด', anchor='w', fill='#5fe07a' if on else '#ff7a7a', font=(theme.FONT, -size, 'bold'))
+        x0, y0, x1, y1 = c.bbox('all')
+        x0, y0, x1, y1 = x0 - size, y0 - size // 3, x1 + size, y1 + size // 3
+        c.tag_lower(c.create_polygon(rounded(x0, y0, x1, y1, (y1 - y0) / 2), smooth=True, fill='#101014', outline=''))
+        c.configure(width=x1 - x0, height=y1 - y0, scrollregion=(x0, y0, x1, y1))
+        w.geometry(f'{x1 - x0}x{y1 - y0}+{rect[0] + (rect[2] - x1 + x0) // 2}+{rect[1] + rect[3] // 8}')
+        w.deiconify()
+        w.job = w.after(1500, w.withdraw)
+
+    sign = None
     on_quiet = staticmethod(lambda quiet: None)     # called when a key changed it
 
     def loop(self):
@@ -650,14 +742,18 @@ class Overlay:
                 continue
             if key[0] == 'frame':
                 x, y, w, h = key[1:]
-                wide = max(2, round(self.reader.cell * .055))
+                wide = max(1, round(self.reader.cell * .03))
                 self.items[key] = self.canvas.create_polygon(rounded(x + wide, y + wide, x + w - wide, y + h - wide, w * .12), smooth=True, fill='', outline=HIGH, width=wide),
                 self.canvas.tag_lower(self.items[key][0])
             else:
                 x, y, text, colour, anchor = key[1:]
+                if anchor in ('item', 'middle'):
+                    p = self.plates.get(self.reader.items, text, colour, round(self.reader.cell), self.canvas, self.coins)
+                    self.items[key] = self.canvas.create_image(x - 2 * (anchor == 'item'), y - 1, image=p, anchor='se' if anchor == 'item' else 's'),
+                    continue
                 n = self.canvas.create_text(x, y, text=text, fill=colour, anchor=anchor, font=('Segoe UI', -size, 'bold'))
                 left, top, right, bottom = self.canvas.bbox(n)
-                back = self.canvas.create_polygon(rounded(left - 4, top + 1, right + 4, bottom, size * .4), smooth=True, fill='#101014', outline=colour)
+                back = self.canvas.create_polygon(rounded(left - 4, top + 1, right + 4, bottom, size * .4), smooth=True, fill='#101014', outline='')
                 self.canvas.tag_raise(n, back)
                 self.items[key] = n, back
         box = self.canvas.bbox('all')
