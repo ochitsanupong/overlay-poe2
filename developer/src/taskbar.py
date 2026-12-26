@@ -52,7 +52,7 @@ def pinnable(hwnd):
         put = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, ctypes.POINTER(KEY), ctypes.POINTER(VALUE))(table[6])
         try:
             group = guid('9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3')
-            for id, text in ((2, f'"{exe}"'), (3, f'{ICON},0'), (4, 'Overlay POE2 By Chitsanupong'), (5, ID)):      # command, picture, name, and last the ID that makes them count
+            for id, text in ((2, f'"{exe}"'), (3, f'{ICON},0'), (4, 'Overlay POE2 By CO2 Dev'), (5, ID)):      # command, picture, name, and last the ID that makes them count
                 put(store, ctypes.byref(KEY(group, id)), ctypes.byref(VALUE(31, text=text)))
         finally:
             ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(store)

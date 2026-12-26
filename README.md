@@ -1,8 +1,8 @@
-# Overlay POE2 By Chitsanupong
+<p align="center"><img src="developer/docs/logo.png" alt="Overlay By CO2 Dev" width="640"></p>
+
+# Overlay POE2 By CO2 Dev
 
 โปรแกรมคู่หู Path of Exile 2 สำหรับ Windows: แสดงราคาของบนจอเกม และจดผลฟาร์มให้เอง
-
-![Dashboard (ข้อมูลตัวอย่าง)](developer/docs/dashboard.png)
 
 ## ทำอะไรได้
 - **ราคาบนจอเกม**: กระเป๋า, Ritual Favours, แท็บพิเศษใน Stash, สมุด rune Expedition, Currency Exchange

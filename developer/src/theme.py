@@ -1,16 +1,18 @@
-"""Looks of the program: purple on black, round buttons and round ticks."""
+"""Looks of the program, after www.co2dev.com: violet on near black, buttons like pills, round cards."""
 import ctypes
 import pathlib
+import time
 import tkinter as tk
 import tkinter.font
 from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
-BG, CARD, TEXT, DIM = '#0f0b17', '#1a1427', '#ebe5f7', '#9086a8'
-ACCENT, GREEN, RED, BLUE, GOLD = '#a879ff', '#5fd6a5', '#ff6f8f', '#8fb0ff', '#ffd27a'
-EDGE, SOFT, ON = '#2f2448', '#2a2040', '#6d3fd6'
-WELL = '#0c0814'        # boxes to type in
+BG, CARD, TEXT, DIM = '#0e0e11', '#1a1a20', '#f1eff5', '#a59fb4'
+ACCENT, GREEN, RED, BLUE, GOLD = '#cdbdff', '#5fe07a', '#ff7a7a', '#9bb4ff', '#ffc857'
+EDGE, SOFT, ON = '#2d2a38', '#272631', '#7a26d6'
+PILL = '#8e2de2', '#6900b3'      # a main button, from left to right
+WELL = '#0b0b0e'        # boxes to type in
 
 
 def own_font():
@@ -43,6 +45,12 @@ def draw_rounded(w, h, r, fill, back, edge=None):
     """Picture of a box with round corners, drawn large and shrunk for smooth edges."""
     s = 3
     im = Image.new('RGB', (w * s, h * s), back)
+    if isinstance(fill, tuple):     # from one colour to the other
+        mask = Image.new('L', im.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((s, s, w * s - s - 1, h * s - s - 1), r * s, fill=255)
+        across = Image.linear_gradient('L').rotate(90).resize(im.size)
+        im.paste(Image.composite(Image.new('RGB', im.size, fill[1]), Image.new('RGB', im.size, fill[0]), across), (0, 0), mask)
+        return ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
     ImageDraw.Draw(im).rounded_rectangle((s, s, w * s - s - 1, h * s - s - 1), r * s, fill=fill, outline=edge or fill, width=2 * s if edge else 0)
     return ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
 
@@ -96,7 +104,7 @@ def round_off(w, r=12, back=None, edge=None, ends=None):
 class Card(tk.Frame):
     """A round box. Its corners do not count as children, so a page can clear or bind what is in it."""
 
-    def __init__(self, parent, r=12, edge=EDGE, **k):
+    def __init__(self, parent, r=15, edge=EDGE, **k):
         super().__init__(parent, **{'bg': CARD, 'highlightthickness': 1, 'highlightbackground': edge, 'highlightcolor': edge, **k})
         round_off(self, r)
 
@@ -112,7 +120,7 @@ class Combobox(ttk.Combobox):
 
 class Banner(tk.Frame):
     """One large line that says what to do now, and a small one under it. Green all over when all is well."""
-    WELL = '#174534'
+    WELL = '#153d20'
 
     def __init__(self, parent, size, small, r=12, pady=8):
         super().__init__(parent, bg=SOFT, pady=pady)
@@ -126,8 +134,8 @@ class Banner(tk.Frame):
             return
         old, self.said = self.said, (text, colour, small)
         back = self.WELL if colour == GREEN else SOFT
-        self.big.configure(text=text, fg='#8cf0c4' if colour == GREEN else colour, bg=back)
-        self.little.configure(text=small, fg='#b9e8d3' if colour == GREEN else DIM, bg=back)
+        self.big.configure(text=text, fg='#8df5a2' if colour == GREEN else colour, bg=back)
+        self.little.configure(text=small, fg='#bfe8c8' if colour == GREEN else DIM, bg=back)
         if bool(small) != bool(self.little.winfo_manager()):
             self.little.pack() if small else self.little.pack_forget()
         if not old or back != self['bg']:
@@ -166,13 +174,12 @@ class Button(tk.Label):
     def paint(self, fresh=False):
         w = self.need[0] if fresh or self.winfo_width() <= 1 else max(self.winfo_width(), 8)
         fill = self.fill if self.enabled else SOFT
-        if self.over and self.enabled:
-            r, g, b = (v // 256 for v in self.winfo_rgb(fill))
-            fill = '#%02x%02x%02x' % tuple(min(255, int(v * 1.18) + 6) for v in (r, g, b))
+        lit = lambda c: '#%02x%02x%02x' % tuple(min(255, int(v // 256 * 1.18) + 6) for v in self.winfo_rgb(c)) if self.over and self.enabled else c
+        fill = tuple(lit(c) for c in PILL) if fill == ON else lit(fill)
         key = w, self.need[1], fill
         if key != self.drawn:
             self.drawn = key
-            self.picture = rounded(w, self.need[1], min(self.need[1] // 2, 11), fill, self.back, self.edge)
+            self.picture = rounded(w, self.need[1], self.need[1] // 2, fill, self.back, self.edge)
             tk.Label.configure(self, image=self.picture, width=self.need[0], height=self.need[1])      # asks for what the text needs, however wide it is drawn
         tk.Label.configure(self, fg=self.ink if self.enabled else DIM)
 
@@ -220,7 +227,7 @@ def help(parent, text, side='left', **pack):
 
     def show(_=None):
         hide()
-        t = b.tip = tk.Label(top, text=text() if callable(text) else text, bg='#241a38', fg=TEXT, font=(FONT, 12), justify='left', wraplength=460, padx=16, pady=12, highlightthickness=1, highlightbackground=ACCENT)
+        t = b.tip = tk.Label(top, text=text() if callable(text) else text, bg='#22212b', fg=TEXT, font=(FONT, 12), justify='left', wraplength=460, padx=16, pady=12, highlightthickness=1, highlightbackground=ACCENT)
         round_off(t, 12, BG)
         t.update_idletasks()
         w, h = t.winfo_reqwidth(), t.winfo_reqheight()
@@ -248,6 +255,133 @@ def settle(w):
     every(w)
 
 
+class Fader:
+    """Changes a part of the window softly: it goes dark, changes behind the dark, and comes up when it is all drawn. The dark is a window of its own,
+    which Windows blends; it waits outside the screen in between. Where anything of this does not work, the change just happens."""
+    OUT, LAST = .09, .2      # s
+    FULL = .999     # at 1 the window would stop being a blended one, and flash
+
+    def __init__(self):
+        self.on, self.busy, self.win, self.job, self.alpha = True, False, None, None, 0
+
+    def over(self, area, change):
+        if not self.cover(area):
+            return change()
+        try:
+            return change()
+        finally:
+            self.uncover(area)
+
+    def cover(self, area, picture=None):
+        """picture: what to lay over it at once, in place of the dark"""
+        if not self.on or self.busy or not area.winfo_viewable():
+            return False
+        root = area.winfo_toplevel()
+        try:
+            if not picture and not root.focus_displayof():      # not what the player looks at
+                return False
+            x, y, w, h = area.winfo_rootx(), area.winfo_rooty(), area.winfo_width(), area.winfo_height()
+            self.ready(root)
+            if self.job:
+                self.win.after_cancel(self.job)
+                self.job = None
+            self.picture = ImageTk.PhotoImage(picture, master=root) if picture else ''
+            self.label.configure(image=self.picture)
+            self.label.place(x=0, y=0, width=w, height=h)
+            if self.place != (x, y, w, h):      # may still lie there from the last change
+                self.show(0)
+                self.place = x, y, w, h
+                self.win.geometry(f'{w}x{h}+{x}+{y}')
+            self.win.lift()
+            self.win.update_idletasks()
+            self.label.configure(bg=BG)
+            self.win.update_idletasks()
+            self.busy = True
+            began, start = time.perf_counter(), self.alpha
+            while not picture and (t := (time.perf_counter() - began) / self.OUT) < 1:
+                self.show(start + (self.FULL - start) * t)
+                self.beat()
+            self.show(self.FULL)
+        except (AttributeError, KeyError, OSError, TypeError, ValueError, tk.TclError):
+            self.park()
+            return False
+        return True
+
+    def uncover(self, area, last=LAST):
+        area.update_idletasks()
+        self.last, self.t = last, 0
+        self.wait(3)
+
+    def wait(self, n):
+        """Lets everything be painted behind the dark first; that takes some turns of the event loop."""
+        self.job = None
+        try:
+            if n:
+                self.win.update_idletasks()
+                self.job = self.win.after(10, self.wait, n - 1)
+                return
+        except tk.TclError:
+            pass
+        self.busy, self.seen = False, time.perf_counter()
+        self.step()
+
+    def step(self):
+        self.job = None
+        now = time.perf_counter()
+        self.t += min(now - self.seen, .02) / self.last     # when the program was held up it goes on from there, it does not jump
+        self.seen = now
+        if self.t >= 1:
+            return self.park()
+        try:
+            self.show(self.FULL * (1 - self.t * self.t * (3 - 2 * self.t)))
+            self.beat()
+            self.job = self.win.after(1, self.step)
+        except tk.TclError:
+            pass
+
+    def show(self, alpha):
+        self.alpha = alpha
+        self.win.attributes('-alpha', alpha)
+
+    @staticmethod
+    def beat():
+        """Waits for the next picture of the screen, so that the steps are even."""
+        began = time.perf_counter()
+        try:
+            ctypes.WinDLL('dwmapi').DwmFlush()
+        except (AttributeError, OSError, TypeError):
+            pass
+        if time.perf_counter() - began < .002:
+            time.sleep(.006)
+
+    def ready(self, root):
+        if self.win and self.win.winfo_exists():
+            return
+        w = self.win = tk.Toplevel(root, bg=BG)
+        self.place = None
+        w.overrideredirect(True)
+        w.geometry('+-20000+-20000')
+        self.show(0)
+        self.label = tk.Label(w, bg=BG, bd=0, highlightthickness=0)
+        w.update_idletasks()
+        try:        # never in the way of the mouse or the keyboard, nor on the taskbar
+            u, h = ctypes.WinDLL('user32'), ctypes.c_void_p(int(w.wm_frame(), 16))
+            u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x20 | 0x80 | 0x08000000)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    def park(self):
+        self.busy, self.place = False, None
+        try:
+            self.show(0)
+            self.win.geometry('+-20000+-20000')
+        except (AttributeError, tk.TclError):
+            pass
+
+
+fader = Fader()
+
+
 class Stage(tk.Frame):
     """Shows one thing at a time. The next one is built under it and comes up when it is finished, so nothing is seen half drawn.
     What is taller than the window can be scrolled with the wheel."""
@@ -267,8 +401,13 @@ class Stage(tk.Frame):
         self.next.lower()
         return self.next
 
-    def done(self, same=False):
-        """same: another drawing of what was there, so it stays scrolled"""
+    def done(self, same=False, soft=None):
+        """same: another drawing of what was there, so it stays scrolled; soft: another view, to change over to softly. Usually one is not the other."""
+        if (not same if soft is None else soft) and self.now and fader.cover(self):
+            try:
+                return self.done(same, False)
+            finally:
+                fader.uncover(self)
         old, self.now, self.next = self.now, self.next, None
         settle(self.now)
         self.up = self.up if same else 0
@@ -295,7 +434,7 @@ def tick(size, full, back):
     s = 8
     im = Image.new('RGB', (size * s, size * s), back)
     d, n = ImageDraw.Draw(im), size * s
-    d.rounded_rectangle((s, s, n - s - 1, n - s - 1), 4 * s, fill=ON if full else SOFT, outline=ACCENT if full else '#5a4a7d', width=s)
+    d.rounded_rectangle((s, s, n - s - 1, n - s - 1), 4 * s, fill=ON if full else SOFT, outline=ACCENT if full else '#55525f', width=s)
     if full:
         d.line([(n * .28, n * .52), (n * .44, n * .68), (n * .73, n * .34)], fill='#ffffff', width=round(1.9 * s), joint='curve')
     return ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))

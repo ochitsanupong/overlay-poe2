@@ -12,6 +12,8 @@ import tkinter as tk
 import traceback
 import webbrowser
 from ctypes import wintypes
+
+from PIL import ImageTk
 from tkinter import messagebox, ttk
 
 import board
@@ -23,6 +25,7 @@ import farm
 import farmwin
 import hotkeys
 import lang
+import logo
 import mapper
 import overlay
 import playwin
@@ -34,7 +37,7 @@ import theme
 import update
 import wealth
 
-NAME = 'Overlay POE2 By Chitsanupong'
+NAME = 'Overlay POE2 By CO2 Dev'
 LABELS = {'th': 'labels', 'en': 'labels_en'}     # settings with the texts of a waystone
 SIZES = {'อัตโนมัติ': 1, 'เล็ก': .88, 'ใหญ่': 1.1}      # of the letters
 REFRESH = 30 * 60       # s between price downloads
@@ -92,7 +95,7 @@ class App:
         self.build()
         self.overlay = overlay.Overlay(root)
         self.overlay.keys = hotkeys.Keys(settings().get('keys'))
-        self.overlay.play = lambda: self.play.close() if self.play.frame else self.play.open()
+        self.overlay.play = lambda: self.play.turn_on(not self.play.frame)
         self.key_names()
         self.overlay.parts = {k: v.get() for k, v in self.parts.items()}
         self.pick_options(save=False)
@@ -205,15 +208,16 @@ class App:
             self.tabs[k].pack(side='right' if k == 'settings' else 'left', padx=(6, 0) if k == 'settings' else (0, 6))
         self.more = theme.Button(head, text='เพิ่มเติม ▾', command=self.open_more, size=13, padx=20, pady=6)
         self.more.pack(side='left', padx=(0, 6))
-        self.brand = tk.Label(head, text=NAME, bg=BG, fg=GOLD, font=(theme.FONT, 13, 'bold'))
+        self.sign = ImageTk.PhotoImage(logo.wordmark(30, BG), master=r)
+        self.brand = tk.Label(head, image=self.sign, bg=BG, bd=0)
         self.brand.pack(side='left', padx=(18, 0))
-        self.live = theme.Button(head, text='ข้อมูลสด', command=lambda: self.show_side(not self.side), size=11, pady=6, bg=SOFT, fg=TEXT)
+        self.live = theme.Button(head, text='ข้อมูลสด', command=lambda: theme.fader.over(r, lambda: self.show_side(not self.side)), size=11, pady=6, bg=SOFT, fg=TEXT)
         r.bind('<Configure>', lambda e: e.widget is r and self.fit(e.width), add='+')
         self.switch = theme.Button(head, command=self.toggle, size=11, pady=6)
         self.switch.pack(side='right', padx=(6, 0))
         self.hush = theme.Button(head, command=lambda: self.set_quiet(not self.overlay.quiet), size=11, pady=6)
         self.hush.pack(side='right', padx=(6, 0))
-        theme.Button(head, text='▣ โหมดเล่น', command=lambda: self.play.open(), size=11, pady=6, bg=SOFT, fg=TEXT).pack(side='right', padx=(14, 0))
+        theme.Button(head, text='▣ โหมดเล่น', command=lambda: self.play.turn_on(), size=11, pady=6, bg=SOFT, fg=TEXT).pack(side='right', padx=(14, 0))
         self.head = tk.Label(head, bg=BG, fg=TEXT, font=(theme.FONT, 12, 'bold'))
         self.head.pack(side='right')
         self.news = theme.Button(head, text='★ มีอัปเดต กดเปิดใหม่', command=self.click_version, size=11, pady=6, bg=GOLD, fg=BG)     # shown when there is one
@@ -233,7 +237,7 @@ class App:
         self.play = playwin.Play(r, self.farming.rounds, self.board)
         self.farming.on_open = lambda: self.showing == 'farm' or self.page('farm')
         r.bind('<F11>', lambda e: r.attributes('-fullscreen', not r.attributes('-fullscreen')))
-        r.bind('<Escape>', lambda e: self.play.close() if self.play.frame else r.attributes('-fullscreen', False))
+        r.bind('<Escape>', lambda e: self.play.turn_on(False) if self.play.frame else r.attributes('-fullscreen', False))
         self.fill_settings(self.pages['settings'])
 
     def fit(self, width):
@@ -242,6 +246,11 @@ class App:
             self.live.pack(side='right', padx=(8, 0), before=self.switch) if self.narrow else self.live.pack_forget()
             self.brand.pack_forget() if self.narrow else self.brand.pack(side='left', padx=(18, 0))     # still in the title of the window
             self.show_side(False)
+
+    def pick_soft(self, save=True):
+        theme.fader.on = self.soft.get()
+        if save:
+            save_settings(soft=self.soft.get())
 
     def show_side(self, on):
         self.side = on and self.narrow
@@ -273,6 +282,23 @@ class App:
             self.menu = None
             self.root.unbind('<Button-1>', self.leave)
 
+    showing, later = None, None
+
+    def swap(self, key):
+        self.showing, new = key, self.pages[key]
+        if not new.winfo_manager():      # under the one that is seen, until it is finished
+            new.place(x=0, y=0, relwidth=1, relheight=1)
+            new.lower()
+            new.update_idletasks()
+        its = {'home': self.dash, 'farm': self.farming, 'predict': self.guessing, 'log': self.logging, 'build': self.building}.get(key)
+        if its:
+            its.show()
+        theme.settle(new)
+        new.lift()
+        for f in self.pages.values():
+            if f is not new:
+                f.place_forget()
+
     def page(self, key):
         if self.side:
             self.show_side(False)
@@ -280,18 +306,12 @@ class App:
         for k, b in self.tabs.items():
             b.configure(bg=ON if k == key else SOFT, fg='#ffffff' if k == key else DIM)
         self.more.configure(text=f'{MORE[key]} ▾' if key in MORE else 'เพิ่มเติม ▾', bg=ON if key in MORE else SOFT, fg='#ffffff' if key in MORE else DIM)
-        self.showing, new = key, self.pages[key]
-        if not new.winfo_manager():      # under the one that is seen, until it is finished
-            new.place(x=0, y=0, relwidth=1, relheight=1)
-            new.lower()
-            new.update_idletasks()
-        if key not in ('craft', 'settings'):
-            {'home': self.dash, 'farm': self.farming, 'predict': self.guessing, 'log': self.logging, 'build': self.building}[key].show()
-        theme.settle(new)
-        new.lift()
-        for f in self.pages.values():
-            if f is not new:
-                f.place_forget()
+        if self.showing == key or not self.showing:
+            self.swap(key)
+        else:
+            head = self.head.master
+            head.update_idletasks()     # the button answers at once
+            theme.fader.over(self.middle, lambda: self.swap(key))
         if key != 'settings':
             save_settings(page=key)
 
@@ -332,6 +352,9 @@ class App:
         for k, name in (('stack', 'คิดราคาทั้งกอง (มี = นำหน้า)'), ('sums', 'แสดงยอดรวมกระเป๋าและแท็บ Stash'), ('sound', 'เสียงเตือนของแพงใน Ritual')):
             v = self.flags[k] = tk.BooleanVar(value=settings().get(k, True) is not False)
             theme.check(r, name, v, self.pick_options).pack(fill='x')
+        v = self.soft = tk.BooleanVar(value=settings().get('soft', True) is not False)
+        theme.check(r, 'ภาพเคลื่อนไหว: โลโก้ตอนเปิด และตอนเปลี่ยนหน้า', v, self.pick_soft).pack(fill='x')
+        self.pick_soft(save=False)
         r = other
         self.text(r, 12, ACCENT, True, value='ภาษาและจอ')
         box = theme.card(r, padx=12, pady=8)
@@ -790,17 +813,30 @@ def main():
         sys.exit()
     prices.backup()
     lang.choose(settings().get('game_lang'))
+    root.configure(bg=BG)
+    root.title(NAME)
+    root.iconbitmap(default=str(pathlib.Path(__file__).parent / 'logo.ico'))
     place(root)
+    theme.dark_title(root)
+    intro = None
+    if settings().get('soft', True) is not False:
+        try:
+            intro = logo.Intro(root)
+            intro.play()
+        except (OSError, ValueError, tk.TclError) as e:     # only the opening; the program does without
+            print('no opening:', e)
     try:
         App(root, lambda: kernel32.CloseHandle(lock))
     except Exception as e:
         traceback.print_exc()
+        theme.fader.park()
         root.withdraw()
         messagebox.showerror(NAME, f'เปิดไม่ได้: {e}')
         sys.exit(1)
     root.update_idletasks()
     taskbar.pinnable(int(root.wm_frame(), 16))
-    theme.dark_title(root)
+    if intro:
+        intro.leave()
     root.mainloop()
 
 

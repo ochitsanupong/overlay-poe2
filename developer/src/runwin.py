@@ -343,7 +343,7 @@ class Rounds:
         if r:
             tk.Label(bar, text=f'แมพที่ {len(self.store.session())}: {r.d["map"]}', bg=BG, fg=TEXT, font=(FONT, 13)).pack(side='left')
         if not self.by_itself:
-            theme.Button(bar, text='■  จบฟาร์ม', command=self.finish, size=12, pady=5, bg='#a83256').pack(side='right')
+            theme.Button(bar, text='■  จบฟาร์ม', command=self.finish, size=12, pady=5, bg='#c23a4e').pack(side='right')
         theme.Button(bar, text='❚❚  พักฟาร์ม' if n['going'] else '▶  ฟาร์มต่อ', command=self.pause, size=12, pady=5).pack(side='right', padx=6)
         self.live = {'do': theme.Banner(rows, 16, 10), 'sum': tk.Label(rows, bg=BG, fg=TEXT, font=(FONT, 12, 'bold'), anchor='w')}
         self.live['do'].pack(fill='x', pady=(0, 8))
@@ -673,7 +673,7 @@ class Log:
     """The page with the log of all maps."""
 
     def __init__(self, frame, rounds):
-        self.stage, self.frame, self.rounds, self.on_open = theme.Stage(frame), None, rounds, None
+        self.stage, self.frame, self.rounds, self.on_open, self.was = theme.Stage(frame), None, rounds, None, None
         self.stage.pack(fill='both', expand=True)
         self.wealth = None      # wealth.Wealth, once the league is known
         self.every = False      # or 'stash': the worth of the stash; the log of all maps in place of that of the farms; the two are never added up
@@ -705,7 +705,9 @@ class Log:
             self.one(self.view)
         else:
             self.list()
-        self.stage.done(True)
+        now = str(self.view) if isinstance(self.view, str) else id(self.view) if isinstance(self.view, runs.Rec) else self.view and self.view[0], self.every, self.day, self.at
+        self.stage.done(True, now != self.was)
+        self.was = now
 
     def bar(self, title, back=True):
         b = tk.Frame(self.frame, bg=BG)
@@ -941,7 +943,7 @@ class Log:
         for i, d in enumerate(shown):
             row.columnconfigure(i, weight=1, uniform='d')
             t, on = runs.total(by[d]), d == self.day
-            back = '#2f2350' if on else CARD
+            back = '#34323f' if on else CARD
             c = theme.card(row, padx=14, pady=8, bg=back, highlightbackground=ACCENT if on else EDGE)
             c.grid(row=0, column=i, sticky='nsew', padx=(0 if not i else 4, 0 if i == len(shown) - 1 else 4))
             title = called(d)
@@ -1152,7 +1154,7 @@ class Log:
                 c.create_line(at, 16, at, high - 30, fill=EDGE, dash=(2, 4))
                 c.create_text(at, high - 14, text=f'{d[8:]}/{d[5:7]}', fill=DIM, font=(FONT, 10))
         line = [(px(p[0]), py(v)) for p, v in zip(points, ys)]
-        c.create_polygon([(line[0][0], high - 30), *line, (line[-1][0], high - 30)], fill='#2b1f47', outline='')
+        c.create_polygon([(line[0][0], high - 30), *line, (line[-1][0], high - 30)], fill='#2a2932', outline='')
         c.create_line(line, fill=ACCENT, width=2)
         for q in line if len(line) < 40 else line[-1:]:
             c.create_oval(q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3, fill=GOLD, outline='')

@@ -60,7 +60,7 @@ class Board:
 
     def build(self, f):
         self.live, top = self.card(f, 0, 'รอบฟาร์ม')     # only there while a round goes
-        for text, call, colour in (('จบ', lambda: self.rounds.finish(), '#a83256'), ('พัก', lambda: self.rounds.pause(), theme.ON), ('เปิดดู', lambda: self.rounds.open(), SOFT)):
+        for text, call, colour in (('จบ', lambda: self.rounds.finish(), '#c23a4e'), ('พัก', lambda: self.rounds.pause(), theme.ON), ('เปิดดู', lambda: self.rounds.open(), SOFT)):
             b = theme.Button(top, text=text, command=call, size=10, pady=2, padx=10, bg=colour)
             b.pack(side='right', padx=(4, 0))
             if text == 'พัก':
@@ -107,7 +107,7 @@ class Board:
         self.log = tk.Text(c, width=10, height=5, bg=CARD, fg=TEXT, font=(FONT, 11), relief='flat', wrap='word', highlightthickness=0, spacing1=1, spacing3=1, state='disabled', cursor='arrow')
         self.log.pack(fill='both', expand=True, pady=(2, 0))
         for w in (self.log, self.moves):
-            w.tag_configure('time', foreground='#6b5f85')
+            w.tag_configure('time', foreground='#746e84')
             w.tag_configure('up', foreground=GREEN)
             w.tag_configure('down', foreground=RED)
             w.tag_configure('dim', foreground=DIM)
@@ -282,12 +282,12 @@ class Board:
         c.delete('all')
         w, h = c.winfo_width(), 64
         if len(values) < 2:
-            c.create_text(w / 2, h / 2, text='กราฟมูลค่ากระเป๋าจะขึ้นเมื่อเปิดกระเป๋า (กด i)', fill='#6b5f85', font=(FONT, 9))
+            c.create_text(w / 2, h / 2, text='กราฟมูลค่ากระเป๋าจะขึ้นเมื่อเปิดกระเป๋า (กด i)', fill='#746e84', font=(FONT, 9))
             return
         low, high = min(values), max(values)
         span = high - low or 1
         points = [(4 + (w - 8) * i / (len(values) - 1), h - 6 - (h - 14) * (v - low) / span) for i, v in enumerate(values)]
-        c.create_polygon([(4, h), *points, (w - 4, h)], fill='#2b1f47', outline='')
+        c.create_polygon([(4, h), *points, (w - 4, h)], fill='#2a2932', outline='')
         c.create_line(points, fill=ACCENT, width=2)
         x, y = points[-1]
         c.create_oval(x - 3, y - 3, x + 3, y + 3, fill=GOLD, outline='')

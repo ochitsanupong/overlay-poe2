@@ -457,7 +457,7 @@ class Page:
 
     def card(self, at, c, trend, fits):
         """One farm; everything else about it is on its start page. at: its number in the list"""
-        ink = TEXT if fits else '#6b5f85'
+        ink = TEXT if fits else '#746e84'
         f = theme.card(self.rows, padx=16, pady=12)
         f.grid(row=1 + at // COLUMNS, column=at % COLUMNS, sticky='nsew', padx=(0 if at % COLUMNS == 0 else 5, 0 if at % COLUMNS == COLUMNS - 1 else 5), pady=(0, 10))
         top = tk.Frame(f, bg=CARD)

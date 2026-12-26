@@ -17,6 +17,11 @@ class Play:
         self.frame, self.size, self.next = None, None, 0
         self.whole, self.drawn = False, None        # the loot of all maps of the session, not of this one; what is drawn of it
 
+    def turn_on(self, on=True):
+        """Opens or closes it softly."""
+        if on != bool(self.frame):
+            theme.fader.over(self.root, self.open if on else self.close)
+
     def open(self):
         self.close()
         self.root.update_idletasks()
@@ -30,8 +35,8 @@ class Play:
         top.pack(fill='x')
         self.what = tk.Label(top, bg=BG, fg=GOLD, font=(FONT, big(22), 'bold'))
         self.what.pack(side='left')
-        theme.Button(top, text='✕ ออกจากโหมดเล่น', command=self.close, size=big(14), pady=px(8), bg=SOFT, fg=TEXT).pack(side='right')
-        self.stop = theme.Button(top, text='■ จบฟาร์ม', command=lambda: (self.close(), self.rounds.finish()), size=big(14), pady=px(8), bg='#a83256')
+        theme.Button(top, text='✕ ออกจากโหมดเล่น', command=lambda: self.turn_on(False), size=big(14), pady=px(8), bg=SOFT, fg=TEXT).pack(side='right')
+        self.stop = theme.Button(top, text='■ จบฟาร์ม', command=lambda: (self.close(), self.rounds.finish()), size=big(14), pady=px(8), bg='#c23a4e')
         self.hold = theme.Button(top, text='พัก', command=self.rounds.pause, size=big(14), pady=px(8))
         self.do = theme.Banner(f, big(34), big(15), 16, px(8))
         self.do.pack(fill='x', pady=px(24))

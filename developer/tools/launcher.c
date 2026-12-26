@@ -5,7 +5,7 @@
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
-#define NAME L"Overlay POE2 By Chitsanupong"
+#define NAME L"Overlay POE2 By CO2 Dev"
 #define P 2400
 static wchar_t dir[2000], dev[P], app[P], step_file[P], log_file[P], cmd[2 * P + 200];
 static HANDLE work;
@@ -86,21 +86,21 @@ static void paint(void) {
     HBITMAP bmp = CreateCompatibleBitmap(real, wide, high);
     HGDIOBJ old = SelectObject(dc, bmp);
     RECT r = {0, 0, wide, high};
-    HBRUSH back = CreateSolidBrush(RGB(15, 11, 23));
+    HBRUSH back = CreateSolidBrush(RGB(14, 14, 17));
     FillRect(dc, &r, back);
     DeleteObject(back);
     SetBkMode(dc, TRANSPARENT);
-    text(dc, 26, 24, 1, RGB(255, 210, 122), NAME);
+    text(dc, 26, 24, 1, RGB(255, 200, 87), NAME);
     text(dc, 76, 18, 0, RGB(235, 229, 247), say[step]);
     int x = (int)(32 * dpi), w = wide - 2 * x, part = w / 3;
-    bar(dc, x, w, RGB(42, 32, 64));
-    if (step > 1) bar(dc, x, part * (step > 3 ? 3 : step - 1), RGB(168, 121, 255));
+    bar(dc, x, w, RGB(39, 38, 49));
+    if (step > 1) bar(dc, x, part * (step > 3 ? 3 : step - 1), RGB(155, 109, 255));
     if (step < 4) {     // moves while it works
         int from = x + (step ? step - 1 : 0) * part, go = part - w / 9;
         int at = tick * 4 % (2 * go);
-        bar(dc, from + (at < go ? at : 2 * go - at), w / 9, RGB(109, 63, 214));
+        bar(dc, from + (at < go ? at : 2 * go - at), w / 9, RGB(110, 57, 247));
     }
-    text(dc, 150, 15, 0, RGB(144, 134, 168), L"ทำครั้งแรกครั้งเดียว อาจใช้เวลาหลายนาที แล้วแต่ความเร็วเน็ต\nทุกอย่างอยู่ในโฟลเดอร์นี้ ไม่ลงอะไรเพิ่มใน Windows");
+    text(dc, 150, 15, 0, RGB(165, 159, 180), L"ทำครั้งแรกครั้งเดียว อาจใช้เวลาหลายนาที แล้วแต่ความเร็วเน็ต\nทุกอย่างอยู่ในโฟลเดอร์นี้ ไม่ลงอะไรเพิ่มใน Windows");
     BitBlt(real, 0, 0, wide, high, dc, 0, 0, SRCCOPY);
     DeleteObject(SelectObject(dc, old));
     DeleteDC(dc);

@@ -8,7 +8,7 @@ import lang
 import theme
 from theme import ACCENT, BG, BLUE, CARD, DIM, EDGE, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
-NIGHT = '#0a0710'         # behind pictures of items
+NIGHT = '#09090b'         # behind pictures of items
 MOST = 60       # letters of a modifier in the lists
 
 
@@ -207,9 +207,9 @@ class Window:
         for m in sorted(mods, key=lambda m: -(m.p or 0)):
             old = any(m is o for o in it.mods)
             spare = done and any(m is o for o in planner.trash)
-            line(('  ' if old else '✦ ') + short(m.text, 90) + ('  (ติดมา ไม่ได้เลือก)' if spare else ''), '#75698f' if spare else '#cfd6ff' if old else '#c9a2ff', 9, not old)
+            line(('  ' if old else '✦ ') + short(m.text, 90) + ('  (ติดมา ไม่ได้เลือก)' if spare else ''), '#7d778c' if spare else '#cfd6ff' if old else '#c9a2ff', 9, not old)
         if not mods:
-            line('ยังไม่มีม็อด', '#75698f')
+            line('ยังไม่มีม็อด', '#7d778c')
         self.plan.window_create('end', window=c, padx=0, pady=4)
         self.plan.insert('end', '\n')
 
