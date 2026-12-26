@@ -277,7 +277,8 @@ class Reader:
                 if self.pale[k, size]:
                     out.append((k[0], k[1] + size[1] - 1, size[0], *self.pale_label(self.pale[k, size])))
                 elif not self.dim[k, size]:
-                    out.append((k[0], k[1] + size[1] - 1, size[0], *self.label(hit, n, min(1, (uses or USES) / USES) if about else 1)))
+                    # the price of a tablet goes to the top: at the foot is how often it can be used
+                    out.append((k[0], k[1] + size[1] - 1 - (.62 if about else 0), size[0], *self.label(hit, n, min(1, (uses or USES) / USES) if about else 1)))
         if self.mark is not None:       # deferred items without a known price, like rares
             self.offers += [((), 1, True, k) for k, p in at.items() if k not in taken and self.cells[k][1] and self.deferred(img, *p)]
             self.final |= {k for names, _, _, k in self.offers if not names and self.last_chance(img, *at[k], (1, 1))}

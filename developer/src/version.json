@@ -1,11 +1,11 @@
 {
- "version": "2026.12.27.13",
- "notes": "- รู้ราคา Tablet ทุกชนิด: ดูได้ในหน้าฟาร์ม จดเป็นกำไรให้ และใช้คิดต้นทุน\n- แนะนำราคาตอนตั้งขายในเกม เป็นการ์ดอ่านง่าย\n- จอเล็ก (PiP) หน้าตาใหม่ แยกส่วนชัดเจน มีโลโก้หมุน",
+ "version": "2026.12.27.14",
+ "notes": "- ราคาบน tablet ย้ายไปมุมขวาบน ไม่ทับจำนวนครั้งที่เหลือ\n- รู้ราคา Tablet ทุกชนิด และแนะนำราคาตอนตั้งขายในเกม\n- จอเล็ก (PiP) หน้าตาใหม่ แยกส่วนชัดเจน มีโลโก้หมุน",
  "files": {
   "LICENSE": "fef82935abda2afd11396d92ece581679d0cbcd1136f2a27b7bbd409da16ad90",
   "MY-CHANGES.md": "9cb46edf3ecf937d1f4181261ac128fc0766cc2ec3d41ff511bdca81011c8e27",
   "PriceOverlay.exe": "6ccfe177ac55dc2cf9cb74c439382f0f2e06ed2a31608b4ae3ab1feb505d0fa5",
-  "README.md": "f1cbc7822c41e5879663ca06022fe80d14843c8272a14a0b07108991f9c2be6f",
+  "README.md": "f2bcd3a98ced1d66929e9bf5615e57eb0baf8a00b0f92007711e6d2cd5251220",
   "developer/src/PriceOverlay.spec": "b7a7064adbde814aa262f0ad2b26bbeb879314f86512ac4b5ff70f57a17b2b29",
   "developer/src/anchor.png": "1473f37ef281830f1d4736ab8509af076d77cc03171788297c346786e5da3dad",
   "developer/src/app.py": "e418d33d316f18581f99942587e33763e3b035a3cff9b4a47223bf71eb60c2eb",
@@ -63,7 +63,7 @@
   "developer/src/mapper.py": "34050e823a672e62da02d31cf8a0438feed7c87893778028fe5ed687dbd7072e",
   "developer/src/maps.json": "14330b2340d3ad3d2ed9beee02ec66ef5ac5661adf108b2b4d14fae5dd0496fb",
   "developer/src/match.py": "9d8de698aaa7694119b219903473febb30067e7e79e330a8506f43e07cc8a298",
-  "developer/src/overlay.py": "eb54a59288938d93d6e2b30d9449d65b15874bea6b81660f152d694cb2c4cc9c",
+  "developer/src/overlay.py": "45b621bf0df283e77492cc617f943b7f478462f72c8bc5082a5e9ec9cba2ce12",
   "developer/src/passives.json": "ea2f2483f84726a654ab1262b171f7ab62f9fdfca9fff3c00601d3fa1087c21f",
   "developer/src/pipwin.py": "7ae38a718aaa062de8a4e65b04a9ee73b4ccbf67d3d6d05f928d5add9bca5e73",
   "developer/src/playwin.py": "11b1583dfabae0cfd5fcfc212b7092b0f308b2fec46b05b67f9b8533a46799e2",
