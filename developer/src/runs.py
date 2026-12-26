@@ -164,13 +164,17 @@ class Store:
             return False
         id, new = f'{key[0]}:{key[1]}', False
         if not self.live or self.live.d['id'] != id:
-            again = next((r for r in self.past[-20:] if r.d['id'] == id and r.d['s'] == self.now['start']), None)
+            again = next((r for r in self.past[-20:] if r.d['id'] == id), None)      # one map is one record, whatever was started or ended in it
             if again or not self.live or self.town or key[0].startswith('Map'):     # else a part of the same map, reached without going home
                 self.close()
                 self.shown = set()
                 if again:
                     self.past.remove(again)
-                    self.live = again
+                    self.live, n = again, self.now
+                    if again.d['farm'] == farm.AUTO.key and n['farm'] != farm.AUTO.key:       # a farm was started in the middle of it: all of the map is of the farm
+                        again.d.update({'s': n['start'], 'farm': n['farm'], 'name': n['name'], 'set': n['set'], 'cost': [list(c) for c in n['cost']], 'divine': n['divine']})
+                    elif again.d['farm'] == n['farm'] == farm.AUTO.key:
+                        again.d['s'] = n['start']
                 else:
                     n = self.now
                     self.live, new = Rec({'id': id, 's': n['start'], 'farm': n['farm'], 'name': n['name'], 'set': n['set'], 'map': name, 'start': time.time(), 'time': 0, 'active': 0, 'count': 1,

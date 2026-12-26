@@ -171,7 +171,8 @@ class Board:
             show(w, v)
         self.score[2].configure(fg=TEXT if not r else GREEN if r.net >= 0 else RED)
         text, colour = x.advice()
-        show(self.warn, text)
+        at = self.loot.looked
+        show(self.warn, text + (time.strftime('  %H:%M', time.localtime(at)) if at and colour == GREEN else ''))
         self.warn.configure(fg=colour)
 
     def name(self, n):

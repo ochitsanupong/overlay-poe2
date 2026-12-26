@@ -58,6 +58,8 @@ class Page:
 
     def picture(self, parent, name, size):
         """Label with the picture of an item, empty until it is there."""
+        if name == farm.ICON['auto']:
+            return tk.Label(parent, image=theme.badge(size, CARD), bg=CARD, bd=0)
         p = self.art.get(self.pictures.get(name), size, size, CARD) if self.art else None
         w = tk.Label(parent, bg=CARD, bd=0, **({'image': p} if p else {'text': '', 'width': max(1, size // 9)}))
         w.picture = p

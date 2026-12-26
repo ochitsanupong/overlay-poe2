@@ -184,5 +184,5 @@ class Dash:
         for i, r in enumerate(list(reversed(recs))[:8], 1):
             d, live = r.d, r is x.store.live
             self.log.icon(f, r, 28).grid(row=i, column=0, sticky='w', pady=1)
-            self.log.row(f, i, (None, (runwin.cut(d['map'], 22), TEXT), (x.title(d), DIM), ('กำลังวิ่ง' if live else time.strftime('%d/%m %H:%M', time.localtime(d['start'])), GOLD if live else DIM),
+            self.log.row(f, i, (None, (runwin.cut(d['map'], 22), TEXT), ('จดอัตโนมัติ' if d['farm'] == farm.AUTO.key else x.title(d), DIM), ('กำลังวิ่ง' if live else time.strftime('%d/%m %H:%M', time.localtime(d['start'])), GOLD if live else DIM),
                                 (clock(d['time']), TEXT), (x.money(r.cost), TEXT), (x.money(r.gain), TEXT), (x.signed(r.net), ink(r.net))))

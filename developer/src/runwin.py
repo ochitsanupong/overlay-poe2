@@ -65,11 +65,14 @@ class Rounds:
         tk.Label(w, text=f'กำลังฟาร์ม {self.title(busy)} อยู่ จบอันนั้นก่อน' if busy else 'จดกำไรรายแมพ (ไม่บังคับ) · แค่มาซื้อของ ไม่ต้องกด', bg=CARD, fg=GOLD if busy else TEXT, font=(FONT, 12)).pack(anchor='w')
         self.wait = tk.Label(w, bg=CARD, font=(FONT, 13, 'bold'))
         self.wait.pack(anchor='w')
+        self.at = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 10))
+        self.at.pack(anchor='w')
         self.look()
 
     def look(self):
         if self.wait and self.wait.winfo_exists():
             put(self.wait, *self.ready())
+            put(self.at, self.when())
 
     def ready(self):
         """(whether the bag was taken in and a map can be entered, colour)"""
@@ -81,6 +84,11 @@ class Rounds:
         if l.out and l.most is not None:
             return '✓ บันทึกกระเป๋าแล้ว   →   พร้อมเข้าแมพ', GREEN
         return 'กด i 1 ครั้ง ให้บันทึกกระเป๋าก่อนเข้าแมพ', GOLD
+
+    def when(self):
+        """When the bag was taken in last, for a small line"""
+        t = self.board.loot.looked
+        return time.strftime('บันทึกล่าสุด %H:%M:%S', time.localtime(t)) if t else ''
 
     def stamp(self):
         """The same in short for the open bag in the game, or None while nothing is recorded."""
@@ -305,7 +313,7 @@ class Rounds:
 
     def numbers(self):
         w, r = self.live, self.store.live
-        put(w['do'], *self.advice())
+        w['do'].set(*self.advice(), self.when())
         if r:
             self.fill(w, r)
         s = runs.total(self.store.session())
@@ -337,8 +345,7 @@ class Rounds:
         if not self.by_itself:
             theme.Button(bar, text='■  จบฟาร์ม', command=self.finish, size=12, pady=5, bg='#a83256').pack(side='right')
         theme.Button(bar, text='❚❚  พักฟาร์ม' if n['going'] else '▶  ฟาร์มต่อ', command=self.pause, size=12, pady=5).pack(side='right', padx=6)
-        self.live = {'do': tk.Label(rows, bg=SOFT, font=(FONT, 16, 'bold'), pady=8), 'sum': tk.Label(rows, bg=BG, fg=TEXT, font=(FONT, 12, 'bold'), anchor='w')}
-        theme.round_off(self.live['do'], 12, edge='')
+        self.live = {'do': theme.Banner(rows, 16, 10), 'sum': tk.Label(rows, bg=BG, fg=TEXT, font=(FONT, 12, 'bold'), anchor='w')}
         self.live['do'].pack(fill='x', pady=(0, 8))
         if r:
             self.live.update(self.record(rows, r, self.page.show))

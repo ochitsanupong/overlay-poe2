@@ -201,6 +201,7 @@ class Loot:
         self.held, self.unsure, self.unread = Counter(), set(), set()       # stacks behind self.most; names not readable when it was set; names not readable now
         self.moved = False      # things may have gone to the stash unseen: fewer of them at the next look is not use
         self.worth, self.traded, self.skipped = {}, False, []   # chaos of one of each item seen; the Currency Exchange was used since the map; what the last look took for traded
+        self.looked = None      # when the bag was taken in last
         self.sure = False       # the last two looks were the same: what is in the bag was taken in
         self.out, self.used = False, []     # looked at in town since the last map; what the last look found to be used up, like see()
 
@@ -231,6 +232,8 @@ class Loot:
         same, self.before, self.used, self.skipped = look == self.before, look, [], []
         self.worth.update(worth)
         self.sure = same
+        if same:
+            self.looked = time.time()
         if not same:
             return []
         self.unread = unknown

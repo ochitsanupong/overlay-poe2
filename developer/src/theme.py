@@ -5,7 +5,7 @@ import tkinter as tk
 import tkinter.font
 from tkinter import ttk
 
-from PIL import Image, ImageDraw, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 BG, CARD, TEXT, DIM = '#0f0b17', '#1a1427', '#ebe5f7', '#9086a8'
 ACCENT, GREEN, RED, BLUE, GOLD = '#a879ff', '#5fd6a5', '#ff6f8f', '#8fb0ff', '#ffd27a'
@@ -47,6 +47,20 @@ def draw_rounded(w, h, r, fill, back, edge=None):
     return ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
 
 
+def badge(size, back):
+    """The sign of what was recorded without being told: the word AUTO in a pill"""
+    key = 'badge', size, back
+    if key not in drawn:
+        s = 4
+        w, h = size * s, round(size * .56) * s
+        im = Image.new('RGB', (w, size * s), back)
+        d, y = ImageDraw.Draw(im), (size * s - h) // 2
+        d.rounded_rectangle((0, y, w - 1, y + h - 1), h // 2, fill='#2c4a6e', outline='#7fc4ff', width=s)
+        d.text((w // 2, size * s // 2), 'AUTO', fill='#d8edff', anchor='mm', font=ImageFont.truetype(str(pathlib.Path(__file__).parent / 'font-bold.ttf'), round(size * .29 * s)))
+        drawn[key] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+    return drawn[key]
+
+
 def corner(r, back, fill, edge, wide, spot):
     """Picture of one corner of a box: outside it the colour behind, then the edge, then the box. spot: 0 to 3 from the top left, clockwise"""
     key = 'corner', r, back, fill, edge, wide, spot
@@ -62,6 +76,9 @@ def corner(r, back, fill, edge, wide, spot):
 
 def round_off(w, r=12, back=None, edge=None, ends=None):
     """Gives any widget round corners: a small picture on each of the four. back: colour around it; edge: of its line, None: as its highlight, '' for no line; ends: (left, right) colours where the box has other ones there"""
+    for c in tk.Misc.winfo_children(w):     # from before, in another colour
+        if getattr(c, 'corner', False):
+            c.destroy()
     back, fill = back or w.master['bg'], w['bg'] if 'bg' in w.keys() else CARD
     wide = int(str(w['highlightthickness'])) if 'highlightthickness' in w.keys() else 1
     line = fill if edge == '' or not wide and not edge else edge or str(w['highlightbackground'])
@@ -91,6 +108,31 @@ class Combobox(ttk.Combobox):
     def __init__(self, parent, **k):
         super().__init__(parent, **k)
         round_off(self, 7, edge=EDGE)
+
+
+class Banner(tk.Frame):
+    """One large line that says what to do now, and a small one under it. Green all over when all is well."""
+    WELL = '#174534'
+
+    def __init__(self, parent, size, small, r=12, pady=8):
+        super().__init__(parent, bg=SOFT, pady=pady)
+        self.r, self.said = r, None
+        self.big, self.little = tk.Label(self, font=(FONT, size, 'bold')), tk.Label(self, font=(FONT, small))
+        self.big.pack()
+        self.little.pack()
+
+    def set(self, text, colour, small=''):
+        if (text, colour, small) == self.said:
+            return
+        old, self.said = self.said, (text, colour, small)
+        back = self.WELL if colour == GREEN else SOFT
+        self.big.configure(text=text, fg='#8cf0c4' if colour == GREEN else colour, bg=back)
+        self.little.configure(text=small, fg='#b9e8d3' if colour == GREEN else DIM, bg=back)
+        if bool(small) != bool(self.little.winfo_manager()):
+            self.little.pack() if small else self.little.pack_forget()
+        if not old or back != self['bg']:
+            self.configure(bg=back)
+            round_off(self, self.r, edge='')
 
 
 def entry(parent, size, **k):

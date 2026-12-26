@@ -259,7 +259,7 @@ def read_prices(text, rates):
 
 
 ICON = {'normal': 'Waystone (Tier 15)', 'expedition': 'Expedition Logbook', 'ritual': 'Head of the King', 'abyss': 'Abyss Tablet', 'breach': 'Breachstone', 'essence': 'Perfect Essence of Battle', 'boss': 'Ancient Crisis Fragment',
-        'delirium': 'Delirium Tablet', 'conquerors': 'Overseer Tablet', 'auto': 'Chaos Orb'}
+        'delirium': 'Delirium Tablet', 'conquerors': 'Overseer Tablet', 'auto': 'AUTO'}       # AUTO: a sign of its own, no item
 HARD = {'ทุกระดับ': 5, 'ไม่เกิน 4': 4, 'ไม่เกิน 3': 3, 'ไม่เกิน 2': 2}
 BUDGET = {'ไม่จำกัด': 1e9, 'ไม่เกิน 1 div/รอบ': 1, 'ไม่เกิน 0.1 div/รอบ': .1}
 
