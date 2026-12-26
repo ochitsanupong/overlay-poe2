@@ -30,7 +30,7 @@ Profit today, a 14-day chart, which farm pays for you and your best loot. It rec
 ### Prepare a farm
 <img src="developer/docs/en/shopping.png" alt="Shopping page" width="800">
 
-Choose a farm, a cheap / medium / expensive set and how many maps. It shows what to buy, how many, and the cost per map, with trade links that already have the filters and a short guide.
+Choose a farm, a cheap / medium / expensive set and how many maps. It shows what to buy, how many, how long each lasts and what it costs per map, with trade links that already have the filters and a short guide.
 
 <img src="developer/docs/en/piles.png" alt="Typing a price for each pile" width="480">
 
