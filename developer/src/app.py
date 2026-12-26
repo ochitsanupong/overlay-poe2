@@ -1,0 +1,662 @@
+"""Price Overlay: the control window. Run: python src/app.py
+
+No login, no account data, no game memory or files, no clicks or keys sent to the game.
+"""
+import ctypes
+import json
+import pathlib
+import sys
+import threading
+import time
+import tkinter as tk
+import traceback
+import webbrowser
+from ctypes import wintypes
+from tkinter import messagebox, ttk
+
+import board
+import buildwin
+import craftwin
+import dashwin
+import farm
+import farmwin
+import lang
+import mapper
+import overlay
+import predictwin
+import prices
+import runwin
+import taskbar
+import theme
+import update
+import wealth
+
+NAME = 'Overlay POE2 By Chitsanupong'
+LABELS = {'th': 'labels', 'en': 'labels_en'}     # settings with the texts of a waystone
+SIZES = {'อัตโนมัติ': 1, 'เล็ก': .88, 'ใหญ่': 1.1}      # of the letters
+REFRESH = 30 * 60       # s between price downloads
+RETRY = 60              # s before the next try after a failed one, and the shortest time between two clicks
+from theme import ACCENT, BG, CARD, DIM, GOLD, GREEN, ON, RED, SOFT, TEXT
+SAFE = ('✓ ไม่มีการล็อกอิน ไม่ขอรหัสผ่านหรือข้อมูลบัญชี\n'
+        '✓ เป็นแค่ overlay: ดูภาพหน้าจอแล้ววางป้ายราคาทับ\n'
+        '✓ ไม่อ่านหน่วยความจำเกม ไม่แก้ไฟล์เกม\n'
+        '✓ ไม่กดปุ่มหรือคลิกแทนผู้เล่น')
+STATUS = {'off': ('ปิดอยู่', 'กดปุ่ม "ปิดอยู่" หรือ F6 เพื่อเปิด', DIM),
+          'nogame': ('พร้อม รอเปิดเกม', 'เปิด Path of Exile 2 แบบ Windowed Fullscreen', GOLD),
+          'back': ('พร้อม เจอเกมแล้ว', 'กลับไปที่เกม แล้วเปิด Favours, สมุด rune, แท็บพิเศษใน Stash หรือ Currency Exchange', GREEN),
+          'wait': ('พร้อม', 'เปิด Favours, สมุด rune, แท็บพิเศษใน Stash หรือ Currency Exchange', GREEN),
+          'show': ('กำลังแสดงราคา', '{} ชิ้น', GREEN),
+          'error': ('อ่านหน้าจอไม่ได้', 'กำลังลองใหม่เอง', RED)}
+
+LEAST = {'แสดงทั้งหมด': 0, 'ซ่อนที่ต่ำกว่า 1 chaos': 1, 'ซ่อนที่ต่ำกว่า 5 chaos': 5, 'ซ่อนที่ต่ำกว่า 10 chaos': 10,
+         'ซ่อนที่ต่ำกว่า 1 divine': 'divine'}
+HIGH = {'ไม่เน้น': 0, 'เน้นตั้งแต่ 5 chaos': 5, 'เน้นตั้งแต่ 10 chaos': 10, 'เน้นตั้งแต่ 1 divine': 'divine'}
+VERSION_TEXT = {'files': ('★ มีอัปเดตใหม่ · กดเพื่อเปิดใหม่', GOLD, BG),
+                'own': ('รุ่น {old}', CARD, DIM),
+                '': ('รุ่น {old}', CARD, DIM),
+                'check': ('รุ่น {old} · กำลังเช็กเวอร์ชันใหม่...', CARD, DIM),
+                'latest': ('รุ่น {old} ล่าสุดแล้ว · กดเพื่อเช็กอีกครั้ง', CARD, TEXT),
+                'unknown': ('รุ่น {old} · เช็กเวอร์ชันไม่ได้ กดเพื่อลองใหม่', CARD, TEXT),
+                'new': ('มีเวอร์ชันใหม่ {new} · กดดูว่ามีอะไรใหม่', GOLD, BG),
+                'install': ('กำลังดาวน์โหลด {new} แล้วจะเปิดใหม่เอง...', CARD, DIM),
+                'failed': ('อัปเดตไม่ได้ · กดเพื่อเปิดหน้าดาวน์โหลด', RED, BG)}
+PARTS = (('bag', 'กระเป๋า (กด i)'), ('currency_tab', 'แท็บ Currency ใน Stash'), ('breach_tab', 'แท็บ Breach ใน Stash'), ('favours', 'Ritual Favours'), ('expedition', 'สมุด rune Expedition'), ('abyss', 'แท็บ Abyss ใน Stash'),
+         ('ritual_tab', 'แท็บ Ritual ใน Stash'), ('essence', 'แท็บ Essence ใน Stash'), ('delirium', 'แท็บ Delirium ใน Stash'),
+         ('expedition_tab', 'แท็บ Expedition ใน Stash'), ('fragment', 'แท็บ Fragment ใน Stash'),
+         ('rune', 'แท็บ Rune ใน Stash'), ('exchange', 'Currency Exchange'))
+
+
+class App:
+    def __init__(self, root, unlock=lambda: None):
+        self.root, self.unlock = root, unlock
+        self.league = None              # slug in use
+        self.names = {}                 # {league name: slug}
+        self.busy, self.done, self.failed = False, None, False
+        self.farm = None                # (league, farm.load()) of the last download, until poll() shows it
+        self.progress, self.due, self.tried = '', 0, -RETRY
+        self.new, self.version = None, 'own' if update.OWN and update.FROZEN else ''     # newer release, and what the version button is doing: see VERSION_TEXT
+        self.files, self.changed, self.look_at = None if update.FROZEN else update.stamp(), None, 0     # to see that an update was put in the folder
+        self.whatsnew = None            # release notes to show once, after an update
+        self.mine = update.local()['version']
+        if update.OWN and not update.FROZEN and settings().get('seen') != self.mine:
+            self.whatsnew = settings().get('seen') and update.plain(update.local()['notes'])
+            save_settings(seen=self.mine)
+        self.overlay = None             # the pages ask for prices while they are built
+        self.build()
+        self.overlay = overlay.Overlay(root)
+        self.overlay.parts = {k: v.get() for k, v in self.parts.items()}
+        self.pick_options(save=False)
+        threading.Thread(target=update.clean, daemon=True).start()
+        if update.UPDATED:      # also after an update from v1.1.0, which installs without showing the notes
+            threading.Thread(target=self.read_notes, daemon=True).start()
+        self.overlay.craft = self.open_craft
+        self.overlay.on_bag, self.overlay.on_rich = self.board.bag, self.board.rich
+        self.farming.rounds.playing = overlay.running
+        self.overlay.on_stash = self.see_stash
+        self.farming.rounds.alarm = overlay.beep
+        self.overlay.on_gold, self.overlay.on_ritual = self.farming.rounds.gold, self.farming.rounds.ritual
+        self.poll()
+
+    def open_craft(self):
+        """Reads the item in the clipboard into the crafting part."""
+        if self.root.state() == 'iconic':
+            self.root.deiconify()
+        try:
+            text = self.root.clipboard_get()
+        except tk.TclError:
+            text = ''
+        if mapper.is_waystone(text):
+            found, _ = mapper.learn(text)       # how the game writes the properties, for the search texts
+            if found:
+                save_settings(**{LABELS[lang.GAME]: {**settings().get(LABELS[lang.GAME], {}), **found}})
+            self.board.say('note', 'จำข้อความจากศิลานำทางแล้ว: ' + ', '.join(mapper.PROPS[p][0] for p in found) if found else 'อ่านศิลานำทางไม่ได้')
+            return
+        self.page('craft')
+        self.crafting.open()
+
+    def all_prices(self):
+        try:
+            return prices.by_name(self.league)
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def begin(self, key, level):
+        """The start page of a farm, with the set that was used."""
+        c = farm.CONTENT[key]
+        self.page('farm')
+        self.farming.read(c)
+        if level in farm.LEVELS:
+            self.farming.pick_set(c, level)
+
+    def open_day(self, day):
+        """The maps of a day in the log of everything, or all its days."""
+        self.logging.view, self.logging.every, self.logging.day, self.logging.whole, self.logging.at = None, True, day, False, 0
+        self.page('log')
+
+    def see_stash(self, key, details):
+        w = self.logging.wealth
+        if w and self.overlay.reader and w.see(key, details, self.all_prices(), self.overlay.reader.divine) and self.showing == 'log' and self.logging.every == 'stash':
+            self.logging.show()
+
+    def rates(self):
+        r = self.overlay and self.overlay.reader
+        return {'divine': r.divine, 'exalted': r.exalted} if r else {'divine': 25, 'exalted': .1}
+
+    def price_of(self, chaos):
+        r = self.overlay and self.overlay.reader
+        return overlay.price_text(chaos, *(r.divine, r.exalted) if r else (25, .1))[0]
+
+    def build(self):
+        r = self.root
+        r.title(NAME)
+        r.iconbitmap(default=str(pathlib.Path(__file__).parent / 'logo.ico'))
+        r.configure(bg=BG)
+        theme.combo_style(r, ttk)
+        r.columnconfigure(0, weight=1)
+        r.rowconfigure(1, weight=1)
+        head, middle, right = (tk.Frame(r, bg=BG) for _ in range(3))
+        head.grid(row=0, column=0, columnspan=2, sticky='ew', padx=14, pady=(12, 4))
+        middle.grid(row=1, column=0, sticky='nsew', padx=(14, 7), pady=(4, 12))
+        right.grid(row=1, column=1, sticky='nsew', padx=(7, 14), pady=(4, 12))
+        self.middle, self.right, self.narrow, self.side = middle, right, False, False      # a narrow window shows the live numbers in place of the page, on a button
+        self.pages, self.tabs = {}, {}
+        for k, name in (('home', 'Dashboard'), ('farm', 'ฟาร์ม'), ('log', 'ประวัติ'), ('predict', 'เก็งราคา'), ('craft', 'คราฟต์'), ('build', 'Build'), ('settings', '⚙')):
+            self.pages[k] = tk.Frame(middle, bg=BG)
+            self.tabs[k] = theme.Button(head, text=name, command=lambda k=k: self.page(k), size=13, padx=24 if k != 'settings' else 14, pady=6)
+            self.tabs[k].pack(side='right' if k == 'settings' else 'left', padx=(6, 0) if k == 'settings' else (0, 6))
+        self.brand = tk.Label(head, text=NAME, bg=BG, fg=GOLD, font=(theme.FONT, 13, 'bold'))
+        self.brand.pack(side='left', padx=(18, 0))
+        self.live = theme.Button(head, text='ข้อมูลสด', command=lambda: self.show_side(not self.side), size=11, pady=6, bg=SOFT, fg=TEXT)
+        r.bind('<Configure>', lambda e: e.widget is r and self.fit(e.width), add='+')
+        self.switch = theme.Button(head, command=self.toggle, size=11, pady=6)
+        self.switch.pack(side='right', padx=(14, 0))
+        self.head = tk.Label(head, bg=BG, fg=TEXT, font=(theme.FONT, 12, 'bold'))
+        self.head.pack(side='right')
+        self.news = theme.Button(head, text='★ มีอัปเดต กดเปิดใหม่', command=self.click_version, size=11, pady=6, bg=GOLD, fg=BG)     # shown when there is one
+        self.lamp = tk.Label(head, text='●', bg=BG, fg=DIM, font=(theme.FONT, 14))
+        self.lamp.pack(side='right', padx=(0, 6))
+        self.crafting = craftwin.Window(r, self.pages['craft'], self.all_prices, self.price_of)
+        self.farming = farmwin.Page(self.pages['farm'], self.price_of, self.crafting.data.names, settings, save_settings, self.all_prices, self.crafting.art, self.crafting.data.art, lambda: settings().get(LABELS[lang.GAME], {}), self.rates)
+        self.logging = runwin.Log(self.pages['log'], self.farming.rounds)
+        self.logging.on_open = lambda: self.page('log')
+        self.building = buildwin.Page(self.pages['build'], settings, save_settings)
+        self.guessing = predictwin.Page(self.pages['predict'], self.price_of, self.crafting.data.names, settings, save_settings, self.crafting.art, self.crafting.data.art)
+        self.crafting.others += [self.farming.fill, lambda: self.showing == 'predict' and self.guessing.show()]     # pictures came
+        self.dash = dashwin.Dash(self.pages['home'], self.farming.rounds, self.logging, self.begin, self.open_day)
+        self.page('home')
+        self.board = board.Board(r, right, self.price_of, self.crafting.data.names, settings, save_settings, self.farming.got)
+        self.board.rounds, self.farming.rounds.board = self.farming.rounds, self.board
+        self.farming.on_open = lambda: self.showing == 'farm' or self.page('farm')
+        r.bind('<F11>', lambda e: r.attributes('-fullscreen', not r.attributes('-fullscreen')))
+        r.bind('<Escape>', lambda e: r.attributes('-fullscreen', False))
+        self.fill_settings(self.pages['settings'])
+
+    def fit(self, width):
+        if (width < 1700) != self.narrow:
+            self.narrow = width < 1700
+            self.live.pack(side='right', padx=(8, 0), before=self.switch) if self.narrow else self.live.pack_forget()
+            self.brand.pack_forget() if self.narrow else self.brand.pack(side='left', padx=(18, 0))     # still in the title of the window
+            self.show_side(False)
+
+    def show_side(self, on):
+        self.side = on and self.narrow
+        self.live.configure(bg=ON if self.side else SOFT)
+        self.right.grid_forget()
+        self.middle.grid_forget()
+        if not self.side:
+            self.middle.grid(row=1, column=0, sticky='nsew', padx=(14, 7), pady=(4, 12))
+        if self.side or not self.narrow:
+            self.right.grid(row=1, column=0 if self.side else 1, columnspan=2 if self.side else 1, sticky='nsew', padx=(14 if self.side else 7, 14), pady=(4, 12))
+
+    def page(self, key):
+        if self.side:
+            self.show_side(False)
+        key = key if key in self.pages else 'farm'
+        for k, b in self.tabs.items():
+            b.configure(bg=ON if k == key else SOFT, fg='#ffffff' if k == key else DIM)
+        self.showing, new = key, self.pages[key]
+        if not new.winfo_manager():      # under the one that is seen, until it is finished
+            new.place(x=0, y=0, relwidth=1, relheight=1)
+            new.lower()
+            new.update_idletasks()
+        if key not in ('craft', 'settings'):
+            {'home': self.dash, 'farm': self.farming, 'predict': self.guessing, 'log': self.logging, 'build': self.building}[key].show()
+        theme.settle(new)
+        new.lift()
+        for f in self.pages.values():
+            if f is not new:
+                f.place_forget()
+        if key != 'settings':
+            save_settings(page=key)
+
+    def fill_settings(self, page):
+        """Everything that is set once and left alone."""
+        page.columnconfigure((0, 1), weight=1, uniform='s')
+        r, other = tk.Frame(page, bg=BG), tk.Frame(page, bg=BG)
+        r.grid(row=0, column=0, sticky='new', padx=(0, 14))
+        other.grid(row=0, column=1, sticky='new', padx=(14, 0))
+        self.sub = self.text(r, 11, DIM, wrap=600)
+        self.text(r, 12, ACCENT, True, value='แสดงราคาในเกมที่')
+        shown = settings().get('show', {})
+        self.parts, self.example = {}, None
+        box = theme.card(r, padx=10, pady=6)
+        box.pack(fill='x', pady=(0, 6))
+        for i, (k, name) in enumerate(PARTS):
+            v = self.parts[k] = tk.BooleanVar(value=shown.get(k, True) is not False)
+            row = tk.Frame(box, bg=CARD)
+            row.grid(row=i // 2, column=i % 2, sticky='ew', padx=4, pady=1)
+            box.columnconfigure(i % 2, weight=1, uniform='c')
+            theme.check(row, name, v, self.pick_parts, size=11).pack(side='left')
+            if (pathlib.Path(__file__).parent / f'example-{k}.png').exists():
+                theme.Button(row, text='ดู', command=lambda k=k: self.show_example(k), size=8, pady=1, padx=8, bg=SOFT, fg=TEXT).pack(side='right')
+
+        self.text(r, 12, ACCENT, True, value='ของราคาต่ำ')
+        saved = settings().get('least')
+        self.least = ttk.Combobox(r, state='readonly', values=list(LEAST), font=(theme.FONT, 10), width=38)
+        self.least.set(next((n for n, v in LEAST.items() if v == saved), next(iter(LEAST))))
+        self.least.pack(fill='x', pady=(2, 10))
+        self.least.bind('<<ComboboxSelected>>', self.pick_options)
+        self.text(r, 12, ACCENT, True, value='ของแพง (กรอบสีม่วง)')
+        saved = settings().get('high', 'divine')
+        self.high = ttk.Combobox(r, state='readonly', values=list(HIGH), font=(theme.FONT, 10), width=38)
+        self.high.set(next((n for n, v in HIGH.items() if v == saved), 'เน้นตั้งแต่ 1 divine'))
+        self.high.pack(fill='x', pady=(2, 4))
+        self.high.bind('<<ComboboxSelected>>', self.pick_options)
+        self.flags = {}
+        for k, name in (('stack', 'คิดราคาทั้งกอง (มี = นำหน้า)'), ('sums', 'แสดงยอดรวมกระเป๋าและแท็บ Stash'), ('sound', 'เสียงเตือนของแพงใน Ritual')):
+            v = self.flags[k] = tk.BooleanVar(value=settings().get(k, True) is not False)
+            theme.check(r, name, v, self.pick_options).pack(fill='x')
+        r = other
+        self.text(r, 12, ACCENT, True, value='ภาษาและจอ')
+        box = theme.card(r, padx=12, pady=8)
+        box.pack(fill='x', pady=(2, 10))
+        box.columnconfigure(1, weight=1)
+        now = settings()
+        screens = {'อัตโนมัติ': None, **{f'จอ {i}: {w} × {h}' + (' (หลัก)' if first else ''): i for i, (_, _, w, h, first) in enumerate(monitors(), 1)}}
+        self.start_with = {}
+        for i, (key, name, options, saved) in enumerate((('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)))):
+            tk.Label(box, text=name, bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=i, column=0, sticky='w', padx=(0, 12), pady=3)
+            b = ttk.Combobox(box, state='readonly', values=list(options), font=(theme.FONT, 10), width=26)
+            b.set(next((n for n, v in options.items() if v == saved), 'อัตโนมัติ'))
+            b.grid(row=i, column=1, sticky='ew', pady=3)
+            b.bind('<<ComboboxSelected>>', lambda _, key=key, b=b, options=options: self.pick_start(key, options[b.get()], b))
+            self.start_with[key] = saved
+        self.playing = tk.Label(box, bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left')
+        self.playing.grid(row=3, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        self.anew = theme.Button(box, text='เปิดใหม่เพื่อใช้ค่าที่เลือก', command=self.restart, size=11, bg=GOLD, fg=BG)
+        self.text(r, 12, ACCENT, True, value='ลีก')
+        self.box = ttk.Combobox(r, state='disabled', font=(theme.FONT, 10), width=38)
+        self.box.pack(fill='x', pady=(2, 10))
+        self.box.bind('<<ComboboxSelected>>', self.choose)
+        self.price = self.text(r, 12, TEXT)
+        self.again = theme.Button(r, text='อัปเดตราคาตอนนี้', command=lambda: self.start(True), bg=SOFT, fg=TEXT)
+        self.again.pack(fill='x', pady=(8, 14))
+        self.text(r, 10, GREEN, value=SAFE)
+        self.ver = theme.Button(r, command=self.click_version, size=9, bold=False, pady=4)
+        self.ver.pack(fill='x', pady=(12, 8))
+        self.text(r, 10, DIM, value=NAME + '\nดัดแปลงจาก drydream/priceoverlay (MIT)')
+        self.text(r, 10, DIM, value='ราคาจาก poe2scout.com และ poe.ninja · ไม่เกี่ยวข้องกับ Grinding Gear Games')
+
+    @staticmethod
+    def text(parent, size, colour, bold=False, value='', wrap=380):
+        w = tk.Label(parent, text=value, bg=parent['bg'], fg=colour, justify='left', anchor='w', wraplength=wrap,
+                     font=(theme.FONT, size, 'bold' if bold else 'normal'))
+        w.pack(fill='x', pady=1)
+        return w
+
+    def toggle(self):
+        self.overlay.toggle()
+
+    def pick_start(self, key, value, box):
+        """A choice that counts from the next start."""
+        box.selection_clear()
+        save_settings(**{key: value})
+        now = settings()
+        if any(now.get(k, 1 if k == 'size' else None) != v for k, v in self.start_with.items()):
+            self.anew.grid(row=4, column=0, columnspan=2, sticky='ew', pady=(8, 0))
+        else:
+            self.anew.grid_forget()
+
+    def restart(self):
+        self.farming.rounds.store.save()
+        self.version = 'restart'
+
+    def pick_parts(self):
+        self.overlay.parts = {k: v.get() for k, v in self.parts.items()}
+        self.overlay.next = 0
+        save_settings(show=self.overlay.parts)
+
+    def pick_options(self, _=None, save=True):
+        self.least.selection_clear()
+        self.high.selection_clear()
+        new = {'least': LEAST[self.least.get()], 'high': HIGH[self.high.get()], **{k: v.get() for k, v in self.flags.items()}}
+        for k, v in new.items():
+            setattr(self.overlay, k, v)
+        self.overlay.next = 0
+        if save:
+            save_settings(**new)
+
+    def show_example(self, part):
+        """A picture of what the labels look like on that part, until the user closes it. One at a time."""
+        w = self.window('ตัวอย่าง: ' + dict(PARTS)[part])
+        row = tk.Frame(w, bg=BG)
+        row.pack()
+        w.pictures = []     # kept, or Tk shows nothing
+        for ui, name in (('', 'เมาส์ + คีย์บอร์ด'), ('-pad', 'จอย')):
+            f = pathlib.Path(__file__).parent / f'example-{part}{ui}.png'
+            if f.exists():
+                col = tk.Frame(row, bg=BG, padx=4)
+                col.pack(side='left', anchor='n')
+                tk.Label(col, text=name, bg=BG, fg=GOLD, font=(theme.FONT, 10, 'bold')).pack(pady=(0, 4))
+                w.pictures.append(tk.PhotoImage(file=str(f)))
+                tk.Label(col, image=w.pictures[-1], bg=BG).pack()
+        tk.Label(w, text='ป้ายราคาจะขึ้นทับแบบนี้ ราคาในภาพเป็นตัวอย่าง', bg=BG, fg=DIM, font=(theme.FONT, 9)).pack(pady=(8, 4))
+        self.button(w, 'ปิด', w.destroy)
+
+    def window(self, title):
+        """A dark window beside the control window; the one open before closes. One at a time."""
+        if self.example and self.example.winfo_exists():
+            self.example.destroy()
+        w = self.example = tk.Toplevel(self.root, bg=BG, padx=12, pady=12)
+        w.title(title)
+        w.resizable(False, False)
+        w.geometry(f'+{self.root.winfo_rootx() + 440}+{self.root.winfo_rooty() + 40}')
+        w.transient(self.root)
+        return w
+
+    @staticmethod
+    def button(parent, text, command, colour=CARD):
+        theme.Button(parent, text=text, command=command, size=11, bg=SOFT if colour == CARD else colour, fg=TEXT if colour == CARD else '#ffffff').pack(fill='x', pady=(4, 0))
+
+    def show_notes(self, head, notes, install=False):
+        """Release notes: before an update with a button to install it, or after one."""
+        w = self.window(f'{NAME} · มีอะไรใหม่')
+        card = tk.Frame(w, bg=CARD, padx=16, pady=12)
+        card.pack(fill='x')
+        tk.Label(card, text=head, bg=CARD, fg=GOLD, font=(theme.FONT, 14, 'bold'), anchor='w').pack(fill='x')
+        body = tk.Frame(w, bg=BG, pady=8)
+        body.pack(fill='x')
+        for line in filter(None, (notes or 'ไม่มีรายละเอียด').splitlines()):
+            bullet = line.startswith('- ')
+            tk.Label(body, text='•  ' + line[2:] if bullet else line, bg=BG, fg=TEXT if bullet else GOLD, anchor='w', justify='left', wraplength=420,
+                     font=(theme.FONT, 10, 'normal' if bullet else 'bold')).pack(fill='x', padx=(10 if bullet else 0, 0), pady=(0 if bullet else 8, 0))
+        if install:
+            self.button(w, 'อัปเดตเลย', lambda: (w.destroy(), self.start_install()), GOLD)
+            self.button(w, 'ไว้ก่อน', w.destroy)
+        else:
+            self.button(w, 'ปิด', w.destroy)
+
+    def click_version(self):
+        if self.version == 'files':
+            self.restart()
+        elif self.version == 'failed' or self.version == 'new' and update.FROZEN and not update.SINGLE:     # that page has the notes too
+            webbrowser.open(f'https://github.com/{update.HOME}' if update.OWN else update.PAGE)
+        elif self.version == 'new':
+            self.show_notes(f'มีเวอร์ชันใหม่ {self.new["tag"]}', self.new['notes'], install=True)
+        else:
+            self.check_version()
+
+    def start_install(self):
+        if self.version == 'new':
+            self.version = 'install'
+            threading.Thread(target=self.install, daemon=True).start()
+
+    def check_version(self):
+        self.version = 'check'
+        threading.Thread(target=self.look, daemon=True).start()
+
+    def look(self):
+        try:
+            self.new = update.fresh() if update.OWN else update.check()
+            self.version = 'new' if self.new else 'latest'
+        except Exception as e:
+            print('version check failed:', e)
+            self.version = 'unknown'
+
+    def read_notes(self):
+        try:
+            self.whatsnew = update.notes() or 'ไม่มีรายละเอียด'
+        except Exception as e:
+            print('release notes failed:', e)
+
+    def install(self):
+        try:
+            update.renew(self.new) if update.OWN else update.install(self.new)
+            self.version = 'restart'
+        except Exception as e:
+            print('update failed:', e)
+            self.version = 'failed'
+
+    def choose(self, _):
+        slug = self.names[self.box.get()]
+        self.box.selection_clear()
+        if slug != self.league:
+            self.league = slug
+            self.overlay.reader = None      # never show prices of the other league
+            save_settings(league=slug)
+            self.start()
+
+    def start(self, full=False):
+        """full: also read icons of items that are new on the price sites; the automatic one only changes prices, so the game never stutters."""
+        if not self.busy:
+            self.busy, self.progress, self.tried = True, '', time.monotonic()
+            threading.Thread(target=self.work, args=(self.league, self.overlay.reader and self.overlay.reader.h, bool(self.overlay.reader) and not full), daemon=True).start()
+
+    def work(self, league, height, quick=False):
+        """Download in the background. tkinter is not thread-safe, so results wait in self.done for poll()."""
+        names, reader, fresh = None, None, False
+        try:
+            if not self.names:
+                names = prices.leagues()
+        except Exception as e:
+            print('league list failed:', e)
+        league = league or pick(names)
+        f = prices.price_file(league)
+        before = f.stat().st_mtime_ns if f.exists() else 0
+        try:
+            items = prices.load(league=league, progress=lambda n, total: setattr(self, 'progress', f'{n}/{total}'), icons=not quick)
+            fresh = f.stat().st_mtime_ns != before      # load() falls back to the old file without an error
+            reader = (items, prices.by_name(league)) if quick else overlay.Reader(items, prices.by_name(league))
+            if height and not quick:
+                reader.resize(height)       # slow, so not in the window's thread
+        except Exception as e:
+            print('price download failed:', e)
+        try:
+            called = next(n for n, slug in (names or self.names).items() if slug == league)
+            self.farm = league, farm.load(league, called)
+        except Exception as e:
+            print('farm page failed:', e)
+        self.done = league, names, reader, fresh
+
+    def poll(self):
+        if self.done:
+            (league, names, reader, fresh), self.done, self.busy = self.done, None, False
+            self.league, self.failed = league, not fresh
+            if not self.logging.wealth or self.logging.wealth.league != league:
+                self.logging.wealth = wealth.Wealth(league)
+            if names:
+                self.names = names
+                self.box['values'] = list(names)
+                self.box.set(next((n for n, s in names.items() if s == league), ''))
+            if isinstance(reader, tuple):       # prices only
+                self.overlay.reader.reprice(*reader)
+            else:
+                self.overlay.reader = reader or self.overlay.reader
+            if fresh:
+                self.board.prices(league, self.all_prices(), self.overlay.reader.divine)
+            if self.farm and self.farm[0] == league and self.overlay.reader:
+                self.farming.update(self.farm[1], self.overlay.reader.divine)
+                self.guessing.update(league, self.farm[1], self.overlay.reader.divine)
+            self.farm = None
+            self.due = time.monotonic() + (REFRESH if fresh else RETRY)
+        if not self.busy and time.monotonic() >= self.due:
+            self.start()
+            if self.version in ('', 'latest', 'unknown'):
+                self.check_version()
+        if self.files and self.version in ('own', '', 'latest', 'unknown', 'new') and time.monotonic() >= self.look_at:
+            self.look_at = time.monotonic() + 5
+            try:
+                now = update.stamp()
+            except (OSError, ValueError):       # being replaced right now
+                now = None
+            if now and now != self.files and now == self.changed:       # and nothing more came in 5 s
+                self.version = 'files'
+            self.changed = now
+        if self.version == 'restart':
+            self.unlock()       # or the new program says it is already open
+            update.restart()
+            return self.root.destroy()
+        self.show()
+        self.board.poll()
+        if self.whatsnew:
+            self.show_notes(f'อัปเดตเป็นรุ่น {self.mine} แล้ว', self.whatsnew)
+            self.whatsnew = None
+        self.root.after(200, self.poll)
+
+    def show(self):
+        o, rd = self.overlay, self.overlay.reader
+        if rd or not o.on:
+            head, sub, colour = STATUS[o.status]
+        elif self.busy:
+            head, sub, colour = 'กำลังโหลดราคา', f'รูปไอเทม {self.progress} (ครั้งแรกใช้เวลาสักครู่)' if self.progress else 'รอสักครู่', GOLD
+        else:
+            head, sub, colour = 'โหลดราคาไม่ได้', 'เช็กอินเทอร์เน็ต โปรแกรมจะลองใหม่เองใน 1 นาที', RED
+        late = rd and self.failed and not self.busy     # the settings page says more
+        put(self.head, text=head + (' · ' + sub if colour == RED else ' · ใช้ราคาเก่าอยู่' if late else ''), fg=RED if late else colour)
+        if self.showing == 'home':
+            self.dash.tick()
+        put(self.news, text='★ มีอัปเดต กดเปิดใหม่' if self.version == 'files' else 'กำลังอัปเดต...' if self.version == 'install' else '★ มีเวอร์ชันใหม่ กดดู')
+        some = self.version in ('files', 'new', 'install')
+        if some != bool(self.news.winfo_manager()):
+            self.news.pack(side='right', padx=(0, 14), after=self.lamp) if some else self.news.pack_forget()
+        put(self.sub, text=sub.format(o.count))
+        put(self.switch, text='เปิดอยู่ (F6)' if o.on else 'ปิดอยู่ (F6)',
+            bg=ON if o.on else SOFT, fg=TEXT)
+        put(self.lamp, fg=colour)
+        if rd:
+            at = time.strftime('%d/%m %H:%M', time.localtime(prices.price_file(self.league).stat().st_mtime))
+            old = self.failed and not self.busy
+            put(self.price, text=f'1 Divine = {rd.divine:.1f} chaos · ' + (f'โหลดใหม่ไม่ได้ ใช้ราคาเก่า {at}' if old else f'ราคาเมื่อ {at}'), fg=RED if old else TEXT)
+        else:
+            put(self.price, text='ยังไม่มีราคา', fg=DIM)
+        put(self.again, text='กำลังอัปเดต...' if self.busy else 'อัปเดตราคาตอนนี้',
+            state='disabled' if self.busy or time.monotonic() - self.tried < RETRY else 'normal')
+        text, bg, fg = VERSION_TEXT[self.version]
+        put(self.ver, text=text.format(old=self.mine, new=self.new and self.new['tag']), bg=bg, activebackground=bg, fg=fg,
+            state='disabled' if self.version in ('own', '', 'check', 'install') else 'normal')
+        r = overlay.game_rect()
+        if r:
+            self.seen_game = r[2:]
+        size = getattr(self, 'seen_game', None)
+        put(self.playing, text='จอเกม: ' + (f'{size[0]} × {size[1]}' if size else 'ยังไม่เห็นเกม') + ' · ตรวจเอง ไม่ต้องตั้ง\nภาษาที่ใช้อยู่: ' + ('ไทย' if lang.GAME == 'th' else 'English'))
+        put(self.box, state='readonly' if self.names and not self.busy else 'disabled')
+
+
+def monitors():
+    """[(x, y, w, h, primary)] of the part of every screen without the taskbar."""
+    out = []
+
+    class Info(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('all', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+
+    def one(handle, *_):
+        i = Info(size=ctypes.sizeof(Info))
+        if ctypes.windll.user32.GetMonitorInfoW(ctypes.c_void_p(handle), ctypes.byref(i)):
+            out.append((i.work.left, i.work.top, i.work.right - i.work.left, i.work.bottom - i.work.top, bool(i.flags & 1)))
+        return 1
+    try:
+        kind = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t)
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, kind(one), 0)
+    except (AttributeError, OSError) as e:
+        print('no list of screens:', e)
+    return out
+
+
+def place(root):
+    """On the second screen when there is one: the game is on the first. Else in the middle of the only one."""
+    found = monitors()
+    now = settings()
+    n, size = now.get('screen'), now.get('size', 1)
+    if isinstance(n, int) and 1 <= n <= len(found):
+        x, y, w, h, first = found[n - 1]
+    else:
+        x, y, w, h, first = min(found, key=lambda m: m[4]) if found else (0, 0, 1920, 1040, True)
+    big = h / 1300 if h > 1300 else max(.72, h / 1020) if h < 1020 else 1        # letters as on a normal Full HD screen, whatever the first screen uses
+    root.tk.call('tk', 'scaling', 4 / 3 * big * (size if size in SIZES.values() else 1))
+    if first and w > 2000:
+        root.geometry(f'1900x{min(1000, h - 60)}+{x + (w - 1900) // 2}+{y + 20}')
+    else:
+        root.geometry(f'{w - 40}x{h - 60}+{x + 10}+{y + 10}')
+        try:
+            root.state('zoomed')
+        except tk.TclError:
+            pass
+    root.minsize(min(1360, w - 20), min(720, h - 60))
+
+
+def put(widget, **new):
+    """Change only what differs: a widget redraws on every configure."""
+    new = {k: v for k, v in new.items() if str(widget[k]) != str(v)}
+    if new:
+        widget.configure(**new)
+
+
+def settings():
+    try:
+        s = json.loads((prices.DIR / 'settings.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return s if isinstance(s, dict) else {}
+
+
+def save_settings(**new):
+    prices.save(prices.DIR / 'settings.json', json.dumps({**settings(), **new}).encode())
+
+
+def pick(names):
+    """The league the user chose last time while it still runs, else the current softcore one."""
+    saved = settings().get('league')
+    known = list((names or {'': prices.LEAGUE}).values())
+    # league list down: trust the saved one only if we have its prices, which also proves it is a real slug
+    if saved in known or not names and isinstance(saved, str) and saved.isalnum() and prices.price_file(saved).exists():
+        return saved
+    return known[0]
+
+
+def main():
+    if sys.stdout is None:      # started without a console: messages go to a file, a new one each start
+        try:
+            prices.DIR.mkdir(parents=True, exist_ok=True)
+            sys.stdout = sys.stderr = open(prices.DIR / 'log.txt', 'w', encoding='utf-8', buffering=1)
+        except OSError:
+            pass
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel32.SetPriorityClass(ctypes.c_void_p(-1), 0x4000)      # this program, below normal: the game goes first
+    kernel32.CreateMutexW.restype, kernel32.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    lock = kernel32.CreateMutexW(None, False, NAME)
+    running = ctypes.get_last_error() == 183    # ERROR_ALREADY_EXISTS
+    taskbar.name_process()
+    root = tk.Tk()
+    if running:
+        root.withdraw()
+        messagebox.showinfo(NAME, 'โปรแกรมเปิดอยู่แล้ว')
+        sys.exit()
+    prices.backup()
+    lang.choose(settings().get('game_lang'))
+    place(root)
+    try:
+        App(root, lambda: kernel32.CloseHandle(lock))
+    except Exception as e:
+        traceback.print_exc()
+        root.withdraw()
+        messagebox.showerror(NAME, f'เปิดไม่ได้: {e}')
+        sys.exit(1)
+    root.update_idletasks()
+    taskbar.pinnable(int(root.wm_frame(), 16))
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    main()
