@@ -38,7 +38,7 @@ def frame():
 class Exchange:
     def __init__(self, items):
         """items: prices.load()"""
-        self.icons = {n: i['icon'] for n, i in items.items() if not i.get('unique')}
+        self.icons = {n: i['icon'] for n, i in items.items() if not i.get('unique') and not i.get('about')}
         self.frame, self.mask = frame()
 
     def resize(self, h):

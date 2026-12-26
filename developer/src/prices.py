@@ -18,6 +18,7 @@ from match import load_icon
 LEAGUE = 'conquerors'       # used when the league list cannot be downloaded
 API = 'https://api.poe2scout.com/poe2/Leagues'
 NINJA = 'https://poe.ninja/poe2/api/economy/exchange/current/overview'
+NINJA_STASH = 'https://poe.ninja/poe2/api/economy/stash/current/item/overview'      # what is sold by offers, like tablets
 GAPS = 'Forgemarks', 'Fragments', 'Runes', 'SoulCores', 'Idols', 'LineageSupportGems'    # poe.ninja lists with items that poe2scout has no price for
 # the only servers this program talks to: prices, item icons, new versions, and pictures of items for the crafting window (raw.githubusercontent.com)
 HOSTS = 'pobb.in', 'maxroll.gg', 'api.pob.codes', 'poe2db.tw', 'pastebin.com', 'api.poe2scout.com', 'web.poecdn.com', 'poe.ninja', 'assets.poe.ninja', 'api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'raw.githubusercontent.com'
@@ -114,6 +115,35 @@ def ninja(data):
             for v in data['lines'] if v['id'] in items and v['primaryValue'] and items[v['id']]['image']}
 
 
+KINDS = ('Normal', 'Magic', 'Rare')
+FEW = 20        # offers: with less the price says little
+
+
+def tablets(data):
+    """Items of poe.ninja's list of tablets: {'Abyss Tablet': {chaos, url, about, kinds}}. kinds: {'Rare': [chaos, change in % over 7 days or None, offers]};
+    chaos: of the cheapest kind, as the picture does not tell which one it is; about: what it rolled can make it worth more"""
+    core, out = data['core'], {}
+    chaos = 1 if core['primary'] == 'chaos' else core['rates']['chaos']
+    for v in data['lines']:
+        if v.get('variant') in KINDS and v.get('primaryValue') and isinstance(v.get('name'), str) and v.get('icon'):
+            i = out.setdefault(v['name'], {'url': v['icon'], 'about': True, 'kinds': {}})
+            i['kinds'][v['variant']] = [v['primaryValue'] * chaos, (v.get('sparkLine') or {}).get('totalChange'), v.get('listingCount') or 0]
+    for i in out.values():
+        sold = [k for k in i['kinds'].values() if k[2] >= FEW] or list(i['kinds'].values())
+        i['chaos'] = min(k[0] for k in sold)
+    return out
+
+
+def rolls(league):
+    """tablets() of the league; what fails is left out"""
+    try:
+        name = next(n for n, s in leagues().items() if s == league)
+        return tablets(json.loads(get(f'{NINJA_STASH}?league={quote(name)}&type=PrecursorTablets')))
+    except Exception as e:
+        print('tablet prices failed:', e)
+        return {}
+
+
 def gaps(league):
     """ninja() of every list in GAPS; what fails is left out, poe2scout has the rest."""
     out = {}
@@ -172,6 +202,7 @@ def load(offline=False, league=LEAGUE, progress=lambda done, total: None, icons=
             items = parse(json.loads(get(url + 'SnapshotPairs')))
             items = {**gaps(league), **items}      # poe2scout wins
             items.update(uniques(url, items['Exalted Orb']['chaos']))
+            items.update(rolls(league) or {k: v for k, v in (json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}).items() if v.get('about')})
             with ThreadPoolExecutor(8) as ex:
                 urls = {i['url'] for i in items.values()}
                 for n, _ in enumerate(ex.map(fetch_icon, urls), 1):
@@ -192,9 +223,17 @@ def load(offline=False, league=LEAGUE, progress=lambda done, total: None, icons=
     return items
 
 
+def about(league=LEAGUE):
+    """{'Abyss Tablet': {'Rare': [chaos, change, offers]}} of the last load(), see tablets()"""
+    try:
+        return {k: v['kinds'] for k, v in json.loads(price_file(league).read_text(encoding='utf-8')).items() if v.get('kinds')}
+    except (OSError, ValueError):
+        return {}
+
+
 def by_name(league=LEAGUE):
-    """{name: chaos} of the last load(), with the items that icons cannot tell apart. No uniques: those are averages."""
-    return {k: v['chaos'] for k, v in json.loads(price_file(league).read_text(encoding='utf-8')).items() if not v.get('unique')}
+    """{name: chaos} of the last load(), with the items that icons cannot tell apart. No uniques nor tablets: those are about."""
+    return {k: v['chaos'] for k, v in json.loads(price_file(league).read_text(encoding='utf-8')).items() if not v.get('unique') and not v.get('about')}
 
 
 if __name__ == '__main__':

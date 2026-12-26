@@ -103,6 +103,11 @@ class Buy:
     def word(self):
         return 'ใบ' if 'Tablet' in self.amount + self.item or 'แผ่น' in self.amount or 'Waystone' in self.item else 'ชิ้น'
 
+    @property
+    def plain(self):
+        """Any modifiers will do"""
+        return bool(self.spec) and not self.spec.must and not self.spec.also
+
     def plan(self, maps, put, lasts):
         """(pieces to buy for so many maps, pieces a map on average, maps that are left on them) put: pieces at once; lasts: maps that each is good for"""
         rounds = math.ceil(maps * self.share / lasts - 1e-9) if put else 0
@@ -224,11 +229,12 @@ def sets(farm):
 
 # maps an hour and costs a map in divines behind the figures of the guides (profit an hour / profit a map)
 PACE = {'expedition': (9.3, 1.3), 'ritual': (10, .8), 'breach': (9.8, .16), 'abyss': (10, .023), 'essence': (20, .044)}
+TABLETS = Content('tablets', 'ราคา Tablet', (), None, '')       # not a farm: the page with their prices
 UNITS = {'c': 'chaos', 'd': 'divine', 'ex': 'exalted'}
 
 
-def costs(things, maps, price, put=None, lasts=None):
-    """(chaos for all, chaos a map, [things without a price]) price: (Buy) -> chaos of one, or None; put, lasts: (Buy) -> see Buy.plan()"""
+def costs(things, maps, price, put=None, lasts=None, least=None):
+    """(chaos for all, chaos a map, [things without a sure price]) price: (Buy) -> chaos of one, or None; put, lasts: (Buy) -> see Buy.plan(); least: (Buy) -> the price is only the least it costs"""
     total, each, missing = 0, 0, []
     for b in things:
         many, used, _ = b.plan(maps, put(b) if put else b.n, lasts(b) if lasts else b.uses)
@@ -240,6 +246,8 @@ def costs(things, maps, price, put=None, lasts=None):
         else:
             total += p * many
             each += p * used
+            if least and least(b):
+                missing.append(b)
     return total, each, missing
 
 
@@ -278,6 +286,12 @@ def lines(data):
     return out
 
 
+def tablet(all, buy):
+    """Chaos of a tablet to buy: the cheapest kind when any will do, else a rare one, which is the least that one with wishes costs. None when it is not known."""
+    known = {k: v[0] for k, v in all.get(buy.item, {}).items() if v[2] >= prices.FEW}
+    return (min(known.values()) if buy.plain else known.get('Rare')) if known else None
+
+
 def file(league):
     return prices.DIR / f'farm-{league}.json'
 
@@ -308,7 +322,7 @@ def load(league, name):
             extra += lines(json.loads(prices.get(f'{prices.NINJA}?league={quote(name)}&type={kind}')))
         except Exception as e:
             print('farm prices failed:', kind, e)
-    data = {'time': time.time() if got else old.get('time', 0), 'league': name, 'items': out, 'extra': extra or old.get('extra', [])}
+    data = {'tablets': prices.about(league), 'time': time.time() if got else old.get('time', 0), 'league': name, 'items': out, 'extra': extra or old.get('extra', [])}
     if got:
         prices.save(file(league), json.dumps(data).encode())
     return data

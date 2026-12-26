@@ -72,7 +72,7 @@ VERSION_TEXT = {'files': ('★ มีอัปเดตใหม่ · กดเ
 PARTS = (('bag', 'กระเป๋า (กด i)'), ('currency_tab', 'แท็บ Currency ใน Stash'), ('breach_tab', 'แท็บ Breach ใน Stash'), ('favours', 'Ritual Favours'), ('expedition', 'สมุด rune Expedition'), ('abyss', 'แท็บ Abyss ใน Stash'),
          ('ritual_tab', 'แท็บ Ritual ใน Stash'), ('essence', 'แท็บ Essence ใน Stash'), ('delirium', 'แท็บ Delirium ใน Stash'),
          ('expedition_tab', 'แท็บ Expedition ใน Stash'), ('fragment', 'แท็บ Fragment ใน Stash'),
-         ('rune', 'แท็บ Rune ใน Stash'), ('exchange', 'Currency Exchange'))
+         ('rune', 'แท็บ Rune ใน Stash'), ('exchange', 'Currency Exchange'), ('sell', 'แนะนำราคาตอนตั้งขาย'))
 
 
 MORE = {'predict': 'เก็งราคา', 'craft': 'คราฟต์'}      # pages behind the button at the end of the tabs
@@ -111,6 +111,7 @@ class App:
         self.watch = deaths.Watch(self.building.falls.store, self.where, self.died)
         self.overlay.on_frame = self.see_frame
         self.overlay.note = self.farming.rounds.stamp
+        self.overlay.called = lambda n: self.crafting.data.names.get(n, n)
         self.overlay.on_bag, self.overlay.on_rich = self.board.bag, self.board.rich
         self.farming.rounds.playing = overlay.running
         self.farming.uniques = lambda: {n: i.get('url') or '' for n, i in self.overlay.reader.items.items() if i.get('unique')} if self.overlay.reader else {}
@@ -242,7 +243,7 @@ class App:
         self.board.rounds, self.farming.rounds.board = self.farming.rounds, self.board
         self.play = playwin.Play(r, self.farming.rounds, self.board)
         self.pip = pipwin.Pip(r, self.farming.rounds, settings, save_settings, monitors)
-        self.play.pip, self.pip.back = self.pip.turn_on, self.play.turn_on
+        self.play.pip, self.pip.whole = self.pip.turn_on, self.play.turn_on
         self.farming.rounds.pip = self.pip.turn_on
         self.farming.on_open = lambda: self.showing == 'farm' or self.page('farm')
         r.bind('<F11>', lambda e: r.attributes('-fullscreen', not r.attributes('-fullscreen')))

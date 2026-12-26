@@ -17,7 +17,7 @@ def unused(least=FULL):
     return {'id': USES, 'value': {'min': least}}
 
 
-def search(league, type=None, name=None, maps=None, rarity=None, corrupted=None, groups=None):
+def search(league, type=None, name=None, maps=None, rarity=None, corrupted=None, groups=None, identified=None):
     """groups: of modifiers, as the site writes them; cheapest first, only what can be bought at once"""
     query = {'status': {'option': 'securable'}, 'stats': groups or [{'type': 'and', 'filters': []}]}
     if type:
@@ -29,8 +29,9 @@ def search(league, type=None, name=None, maps=None, rarity=None, corrupted=None,
         filters['map_filters'] = {'filters': {k: {'min': v} for k, v in maps.items()}}
     if rarity:
         filters['type_filters'] = {'filters': {'rarity': {'option': rarity}}}
-    if corrupted is not None:
-        filters['misc_filters'] = {'filters': {'corrupted': {'option': str(corrupted).lower()}}}
+    misc = {k: {'option': str(v).lower()} for k, v in (('corrupted', corrupted), ('identified', identified)) if v is not None}
+    if misc:
+        filters['misc_filters'] = {'filters': misc}
     if filters:
         query['filters'] = filters
     return f'{SITE}/search/poe2/{quote(league)}?q=' + quote(json.dumps({'query': query, 'sort': {'price': 'asc'}}, separators=(',', ':')))

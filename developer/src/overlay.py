@@ -23,6 +23,7 @@ import exchange
 import expedition
 import hotkeys
 import match as M
+import sell
 import stash
 import theme
 
@@ -35,6 +36,7 @@ KEY = '#010203'                     # this colour is see-through
 COIN = {'d': 'Divine Orb', 'c': 'Chaos Orb', 'ex': 'Exalted Orb'}      # what the end of a price stands for
 PALE, FAINT, SHADE = '#e9e5dc', '#aaa69d', '#0b0b0d'     # numbers over items: from 1 chaos, below; around them
 ANCHOR = (283, 137, 40)             # x, y, size at 1080: the round "i" button of the Favours window
+USES = 10                           # of a new tablet
 MARK = .6                           # fit of the sign of a deferred item; other things in the window stay below .5
 MOVES = ((0, 0), (-84, 42))         # the Favours window with keyboard, and with a controller (measured on a grab)
 
@@ -142,6 +144,8 @@ class Reader:
         for n, i in self.items.items():
             if n in prices:
                 i['chaos'] = prices[n]['chaos']
+                if 'kinds' in prices[n]:
+                    i['kinds'] = prices[n]['kinds']
         self.divine, self.exalted = self.items['Divine Orb']['chaos'], self.items['Exalted Orb']['chaos']
         self.book.recipes[:] = expedition.Book(names).recipes      # the same list in both of self.books
         self.stale, self.last = True, None
@@ -260,18 +264,20 @@ class Reader:
                 name, unique = hit[0], self.items[hit[0]].get('unique')
                 if size == (1, 1) and not unique and k not in self.counts:
                     self.counts[k] = self.digits.read(img, *at[k], self.cell, self.cell)
-                n = 1 if unique or size != (1, 1) else self.counts[k]
+                about = self.items[hit[0]].get('about')     # a tablet: the number on it is how often it can still be used
+                uses = self.counts.get(k) if about else None
+                n = 1 if unique or about or size != (1, 1) else self.counts[k]
                 if self.mark is not None:
                     end = at[k[0] + size[0] - 1, k[1] + size[1] - 1]
                     self.offers.append((tuple(x for _, x in self.pale[k, size]) or (name,), n or 1, self.deferred(img, *end), k))
                     if self.offers[-1][2] and self.last_chance(img, *at[k], size):
                         self.final.add(k)
-                if not self.dim[k, size] and not self.pale[k, size]:
-                    self.details.append((name, self.items[name]['chaos'], n, (*k, *size)))
+                if not self.dim[k, size] and not self.pale[k, size] and not (about and uses and uses < USES):       # a used one is worth little and nothing new
+                    self.details.append((name, self.items[name]['chaos'], None if about and not uses else n, (*k, *size)))
                 if self.pale[k, size]:
                     out.append((k[0], k[1] + size[1] - 1, size[0], *self.pale_label(self.pale[k, size])))
                 elif not self.dim[k, size]:
-                    out.append((k[0], k[1] + size[1] - 1, size[0], *self.label(hit, n)))
+                    out.append((k[0], k[1] + size[1] - 1, size[0], *self.label(hit, n, min(1, (uses or USES) / USES) if about else 1)))
         if self.mark is not None:       # deferred items without a known price, like rares
             self.offers += [((), 1, True, k) for k, p in at.items() if k not in taken and self.cells[k][1] and self.deferred(img, *p)]
             self.final |= {k for names, _, _, k in self.offers if not names and self.last_chance(img, *at[k], (1, 1))}
@@ -352,17 +358,17 @@ class Reader:
             return '', '#7d8894'
         (a, _), (b, colour) = (price_text(v, self.divine, self.exalted) for v in (low, high))
         text = b if (high + .1) / (low + .1) < 1.5 else f'{a}-{b}?'
-        return '~' * any(i.get('unique') for i in its) + text, colour
+        return '~' * any(i.get('unique') or i.get('about') for i in its) + text, colour
 
-    def label(self, hit, count=1):
+    def label(self, hit, count=1, part=1):
         name, _, gap, other = hit
         it = self.items[name]
         many = self.stack and count and count > 1
-        worth = it['chaos'] * (count if many else 1)
+        worth = it['chaos'] * (count if many else 1) * part
         text, colour = price_text(worth, self.divine, self.exalted)
         text = '=' * bool(many) + text      # for the whole stack
-        if it.get('unique'):
-            text = '~' + text       # average of that unique: rolls can change it a lot
+        if it.get('unique') or it.get('about'):
+            text = '~' + text       # average of that unique, or least of that tablet: rolls can change it a lot
         # two look-alikes with very different prices: show the doubt
         if other and gap > M.TIE and not .5 < (self.items[other]['chaos'] + .1) / (it['chaos'] + .1) < 2:
             text += '?'
@@ -533,6 +539,7 @@ class Overlay:
         self.on_bag = self.on_rich = lambda *a: None    # called with Reader.details of the bag at each look, and with new expensive items in Favours
         self.craft = self.play = self.pip = None   # called for their key
         self.plates = Plates()
+        self.sell, self.called = sell.Sell(), lambda name: name       # the window where a price is set; called: gives the name for the player
         self.keys, self.title = hotkeys.Keys(), root.title()      # keys that count while the game or this program is in front
         self.items, self.area, self.missed = {}, None, False     # {what: canvas ids}, part of the game the window covers, see draw()
         self.root = tk.Toplevel(root)
@@ -696,12 +703,26 @@ class Overlay:
                     extra.append((gx + BAG_CELLS[0] * rd.cell, gy - 3 * rd.k, *note, 'se'))
                 if self.sums and found:
                     extra.append(rd.sum_label(found, gx, gy - 3 * rd.k))
+        if self.parts.get('sell', True) and not self.quiet:
+            extra += self.guide(frame)
         labels = [t for t in labels if t[2]]
         if self.quiet:
             self.status, self.count = 'quiet', 0
             return
-        self.status, self.count = 'show' if labels else 'wait', len(labels)
+        self.status, self.count = 'show' if labels or extra else 'wait', len(labels)
         self.draw((x, y), labels + extra, [f[3] for f in frames])
+
+    def guide(self, frame):
+        """What to ask for the item whose price is being set in the game, under that window"""
+        at, rd = self.sell.find(frame), self.reader
+        if not at:
+            return []
+        name = self.sell.item(frame, at, rd.matchers[1, 1], rd.cell)
+        if not name:
+            return []
+        what = sell.advice(name, rd.items[name], self.sell.rarity(frame, at), rd.divine, rd.exalted, self.called(name))
+        k = self.sell.k
+        return [(at[0] + sell.UNDER[0] * k, at[1] + (sell.UNDER[1] + 10) * k, what, '', 'card')]
 
     def ring(self, found):
         """One sound for expensive items that were not in the Favours window at the last look."""
@@ -747,6 +768,9 @@ class Overlay:
                 self.canvas.tag_lower(self.items[key][0])
             else:
                 x, y, text, colour, anchor = key[1:]
+                if anchor == 'card':
+                    self.items[key] = sell.card(self.canvas, x, y, self.reader.h / sell.HIGH, text, self.reader.items.get(text[0], {}).get('icon'))
+                    continue
                 if anchor in ('item', 'middle'):
                     p = self.plates.get(self.reader.items, text, colour, round(self.reader.cell), self.canvas, self.coins)
                     self.items[key] = self.canvas.create_image(x - 2 * (anchor == 'item'), y - 1, image=p, anchor='se' if anchor == 'item' else 's'),

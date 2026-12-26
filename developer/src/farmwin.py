@@ -4,8 +4,10 @@ import tkinter as tk
 import webbrowser
 
 import farm
+import prices
 import runwin
 import theme
+import trade
 from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
 COLUMNS = 3     # of cards in the list
@@ -34,6 +36,7 @@ class Page:
         side = tk.Frame(top, bg=CARD)
         side.pack(side='right', before=self.pick)
         theme.help(side, lambda: self.source, side='right', padx=(6, 0))
+        theme.Button(side, text='ราคา Tablet', command=lambda: self.read(farm.TABLETS), size=11, pady=5, bg=SOFT, fg=TEXT).pack(side='right', padx=(6, 0))
         theme.Button(side, text='ตัวกรอง', command=self.filter, size=11, pady=5, bg=SOFT, fg=TEXT).pack(side='right')
         self.boxes = {}
         for key, name, values, width in (('farm_hard', 'ความยาก', farm.HARD, 10), ('farm_cost', 'ทุน', farm.BUDGET, 18), ('farm_sort', 'เรียงตาม', SORT, 20)):
@@ -126,7 +129,7 @@ class Page:
         for i, (c, trend, _, _, fits) in enumerate(ranked if not self.reading else ()):
             self.card(i, c, trend, fits)
         if self.reading:
-            (self.rounds.draw if self.counting == 'run' else self.count)(self.reading)
+            (self.rounds.draw if self.counting == 'run' else self.tablets if self.reading is farm.TABLETS else self.count)(self.reading)
         # only the list needs the filters and the sources: more room for the rest
         if self.reading:
             self.top.pack_forget()
@@ -204,7 +207,11 @@ class Page:
     def price(self, b):
         """Chaos for one: what the player noted from the trade site, else the exchange price."""
         noted = self.settings().get('noted', {}).get(b.key)
-        return (None if noted.get('ask') else noted['chaos']) if noted else self.prices().get(b.item)
+        return (None if noted.get('ask') else noted['chaos']) if noted else self.prices().get(b.item) or farm.tablet((self.data or {}).get('tablets', {}), b)
+
+    def least(self, b):
+        """The price is that of any tablet of the kind: one with the wanted modifiers costs more"""
+        return 'Tablet' in b.item and not b.plain and b.key not in self.settings().get('noted', {}) and b.item not in self.prices() and self.price(b) is not None
 
     def kind(self, c):
         """Key of the way the farm is done, of farm.STYLES; the farm's own key where there is only one."""
@@ -241,7 +248,7 @@ class Page:
         return self.settings().get('lasts', {}).get(b.key, b.uses)
 
     def costs(self, c, maps, level=None):
-        return farm.costs(self.things(c, level), maps, self.price, lambda b: self.put(c, b, level), self.lasts)
+        return farm.costs(self.things(c, level), maps, self.price, lambda b: self.put(c, b, level), self.lasts, self.least)
 
     def exact(self, chaos, places):
         """A sum with its decimals, in chaos below one divine"""
@@ -346,6 +353,46 @@ class Page:
         self.said = tk.Label(left, bg=BG, fg=TEXT, font=(FONT, 12), justify='left', anchor='w', wraplength=930)      # what came of a pasted price
         self.said.pack(fill='x', pady=(6, 0))
 
+    def tablets(self, _):
+        """What tablets of every kind sell for, by rarity"""
+        d = self.data or {}
+        bar = tk.Frame(self.rows, bg=BG)
+        bar.pack(fill='x', pady=(0, 8))
+        theme.Button(bar, text='← กลับ', command=lambda: self.read(None), size=12, pady=5, bg=SOFT, fg=TEXT).pack(side='left')
+        tk.Label(bar, text='ราคา Tablet', bg=BG, fg=GOLD, font=(FONT, 18, 'bold')).pack(side='left', padx=12)
+        theme.help(bar, 'ราคาจากประกาศขาย ของ poe.ninja · ลูกศรคือเทียบกับ 7 วันก่อน\n\nยังไม่ส่อง: ดูช่อง Magic หรือ Rare ตามสีของแผ่น poe.ninja ไม่ได้แยกแผ่นที่ส่องแล้วกับยังไม่ส่อง\nกด "ยังไม่ส่อง ↗" เพื่อดูราคาจริงในเว็บเทรด\n\nแผ่นที่ม็อดดีขายได้แพงกว่านี้มาก ส่องแล้วเช็กม็อดก่อนขาย')
+        if d.get('time'):
+            tk.Label(bar, text=time.strftime('อัปเดต %d/%m %H:%M', time.localtime(d['time'])), bg=BG, fg=DIM, font=(FONT, 11)).pack(side='right')
+        all = d.get('tablets') or {}
+        if not all:
+            tk.Label(self.rows, text='ยังไม่ได้ราคา จะขึ้นเองเมื่อโหลดจาก poe.ninja เสร็จ', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
+            return
+        league = d.get('league') or 'Conquerors of Wraeclast'
+        f = theme.card(self.rows, padx=16, pady=10)
+        f.pack(fill='x')
+        for i, (text, w) in enumerate((('', 50), ('ชนิด', 260), ('Normal (ขาว)', 190), ('Magic (ฟ้า)', 190), ('Rare (เหลือง)', 190), ('', 0))):
+            f.columnconfigure(i, minsize=w, weight=1 if i in (1, 2, 3, 4) else 0)
+            tk.Label(f, text=text, bg=CARD, fg=('#d5d0df', '#8f9bff', '#e8dc6a')[i - 2] if 2 <= i < 5 else ACCENT, font=(FONT, 12, 'bold')).grid(row=0, column=i, sticky='w', pady=(0, 6))
+        for r, (name, kinds) in enumerate(sorted(all.items(), key=lambda x: -(x[1].get('Rare') or [0])[0]), 1):
+            self.picture(f, name, 40).grid(row=r, column=0, sticky='w', pady=6)
+            w = tk.Frame(f, bg=CARD)
+            w.grid(row=r, column=1, sticky='w')
+            tk.Label(w, text=name, bg=CARD, fg=TEXT, font=(FONT, 13, 'bold')).pack(anchor='w')
+            if self.thai.get(name, name) != name:
+                tk.Label(w, text=self.thai[name], bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
+            for i, kind in enumerate(prices.KINDS, 2):
+                w = tk.Frame(f, bg=CARD)
+                w.grid(row=r, column=i, sticky='w')
+                if kind not in kinds:
+                    tk.Label(w, text='–', bg=CARD, fg=DIM, font=(FONT, 14)).pack(side='left')
+                    continue
+                chaos, change, offers = kinds[kind]
+                few = offers < prices.FEW
+                tk.Label(w, text=self.exact(chaos, 1), bg=CARD, fg=DIM if few else TEXT, font=(FONT, 15, 'bold')).pack(side='left')
+                more = f'มีแค่ {offers} ประกาศ' if few else f'{"▲" if change > 0 else "▼"} {abs(change):.0f}%' if change is not None and abs(change) >= 1 else ''
+                tk.Label(w, text=more, bg=CARD, fg=DIM if few else GREEN if change and change > 0 else RED, font=(FONT, 11)).pack(side='left', padx=8)
+            theme.Button(f, text='ยังไม่ส่อง ↗', command=lambda name=name: webbrowser.open(trade.search(league, name, identified=False)), size=11, pady=4, padx=10, bg=SOFT, fg=TEXT).grid(row=r, column=5, sticky='e')
+
     def table(self, left, c, things, level, n, league):
         """The things with their prices. Gives back (chaos for all, chaos still to spend, True when a price is not known, True when all is bought)."""
         f = theme.card(left, padx=14, pady=8)
@@ -388,7 +435,7 @@ class Page:
             if many:
                 whole += (p or 0) * many
                 rest += 0 if bought else (p or 0) * many
-                unknown |= p is None
+                unknown |= p is None or self.least(b)
                 ready &= bought
             ink = DIM if bought or not put and b.n else TEXT
             f.rowconfigure(r, minsize=74)
@@ -422,7 +469,7 @@ class Page:
             elif p is None:
                 say, colour = 'ยังไม่มีราคา', RED
             else:
-                say, colour = f'{"⚠ " if old else ""}= {word}ละ {p:.3g}c' + ('  ✕' if k else ' · ราคากลาง'), RED if old else DIM
+                say, colour = f'{"⚠ " if old else ""}= {word}ละ {p:.3g}c' + ('  ✕' if k else ' · ขั้นต่ำ ยังไม่เลือกม็อด' if self.least(b) else ' · ราคากลาง'), RED if old else GOLD if not k and self.least(b) else DIM
             z = tk.Label(w, text=say, bg=CARD, fg=colour, font=(FONT, 10))
             z.pack(anchor='w', padx=2)
             if k and not k.get('ask'):       # a click takes the noted price away
