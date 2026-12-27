@@ -47,6 +47,7 @@ class Page:
             b.bind('<<ComboboxSelected>>', self.change)
         theme.Button(row, text='ดูตัวเลขสดบนเว็บ', command=lambda: webbrowser.open(farm.LIVE), size=9, pady=3, bg=SOFT, fg=TEXT, bold=False).pack(side='right')
         self.hero = lambda: ({}, '', ())     # the player's build: its numbers, its name, and what the last deaths were from
+        self.shop = None        # the sheet with the things to buy, over the map in progress
         self.piles = None       # the sheet over the page where a price is typed
         if 'dose' not in saved:     # from before 2026.12.27.5
             noted = dict(saved.get('noted', {}))
@@ -118,6 +119,8 @@ class Page:
             self.show()
 
     def show(self):
+        if self.shop:
+            return self.shop.fill()
         pick = {k: b.get() for k, b in self.boxes.items()}
         ranked = farm.rank(self.data, farm.HARD[pick['farm_hard']], farm.BUDGET[pick['farm_cost']], SORT[pick['farm_sort']], self.mine)
         self.rows = self.stage.fresh()
@@ -154,6 +157,8 @@ class Page:
 
     def read(self, c, counting=True):
         """c: the farm whose start page opens, None for the list; counting: 'run' for the map in progress"""
+        if self.shop:
+            self.shop.close(False)
         self.reading, self.counting = c, counting
         self.show()
 
@@ -294,8 +299,6 @@ class Page:
 
     def count(self, c):
         """What to buy for so many maps, what a map costs, and the start of a record for who wants one."""
-        things, n = self.things(c), self.maps()
-        league = (self.data or {}).get('league') or 'Conquerors of Wraeclast'
         bar = tk.Frame(self.rows, bg=BG)
         bar.pack(fill='x', pady=(0, 8))
         theme.Button(bar, text='← กลับ', command=lambda: self.read(None), size=12, pady=5, bg=SOFT, fg=TEXT).pack(side='left')
@@ -314,9 +317,17 @@ class Page:
         right.grid(row=0, column=1, sticky='new')
         self.tips(right, c)
         self.said = None
-        if not things:
+        if not self.things(c):
             tk.Label(left, text='ฟาร์มนี้ไม่ต้องซื้ออะไรก่อน', bg=BG, fg=TEXT, font=(FONT, 14)).pack(anchor='w', pady=8)
             return self.rounds.starter(left, c)
+        self.rounds.starter(left, c, *self.basket(left, c))
+        self.said = tk.Label(left, bg=BG, fg=TEXT, font=(FONT, 12), justify='left', anchor='w', wraplength=930)      # what came of a pasted price
+        self.said.pack(fill='x', pady=(6, 0))
+
+    def basket(self, left, c):
+        """The set, the number of maps and the things to buy. Gives back the sums and a note for the line below."""
+        things, n = self.things(c), self.maps()
+        league = (self.data or {}).get('league') or 'Conquerors of Wraeclast'
         if c.key in farm.STYLES:
             self.kind_buttons(self.choice(left, 'เน้น'), c, lambda k: self.pick_kind(c, k)).pack(side='left')
         r = self.choice(left, 'ชุด')
@@ -342,9 +353,7 @@ class Page:
             pace, guide = farm.PACE[c.key]
             net = c.rate - (each / self.rates()['divine'] - guide) * pace
             cells.append((f'~{net:.0f} div/ชม.', 'กำไรตามไกด์', GREEN if net > 0 else RED))
-        self.rounds.starter(left, c, cells, f'ยังไม่รวมของที่ไม่มีราคา {unknown} อย่าง' if unknown else 'บางอย่างเป็นราคาเริ่มต้น ม็อดที่ต้องการอาจแพงกว่า' if missing else '')
-        self.said = tk.Label(left, bg=BG, fg=TEXT, font=(FONT, 12), justify='left', anchor='w', wraplength=930)      # what came of a pasted price
-        self.said.pack(fill='x', pady=(6, 0))
+        return cells, (f'ยังไม่รวมของที่ไม่มีราคา {unknown} อย่าง' if unknown else 'บางอย่างเป็นราคาเริ่มต้น ม็อดที่ต้องการอาจแพงกว่า' if missing else '')
 
     def tablets(self, _):
         """What tablets of every kind sell for, by rarity"""
@@ -473,6 +482,12 @@ class Page:
         """The price of one: 0.8c, 55c or 1.2d"""
         d = self.rates()['divine']
         return f'{chaos / d:.3g}d' if chaos >= d else f'{chaos:.2g}c' if chaos < 10 else f'{chaos:.0f}c'
+
+    def open_shop(self):
+        """What to buy for the farm that goes on, without leaving its page"""
+        c = self.rounds.now and farm.CONTENT.get(self.rounds.now['farm'])
+        if c and not self.shop and self.things(c):
+            self.shop = Shop(self, c)
 
     def open_row(self, c, b):
         if not (self.piles and self.piles.winfo_exists()):
@@ -748,6 +763,63 @@ class Piles(tk.Frame):
     def close(self):
         self.shade.destroy()
         self.destroy()
+
+
+class Shop(tk.Frame):
+    """The sheet with the things to buy, over the map in progress: the farm goes on behind it."""
+    WATCHED = 'noted', 'dose', 'lasts', 'sets', 'kinds'     # settings that a map's cost comes from
+
+    def __init__(self, page, c):
+        root = page.frame.winfo_toplevel()
+        self.page, self.c, self.body, self.shade = page, c, None, theme.shade(root)
+        super().__init__(root, bg=BG, padx=22, pady=16, highlightthickness=1, highlightbackground=theme.EDGE, highlightcolor=theme.EDGE)
+        self.was = self.state()
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill='x', pady=(0, 10))
+        tk.Label(top, text='ซื้อของ', bg=BG, fg=GOLD, font=(FONT, 18, 'bold')).pack(side='left')
+        self.name = tk.Label(top, bg=BG, fg=DIM, font=(FONT, 13))
+        self.name.pack(side='left', padx=12)
+        theme.Button(top, text='✕', command=self.close, size=12, pady=4, padx=11, bg=SOFT, fg=TEXT).pack(side='right')
+        tk.Frame(self, bg=BG, width=940).pack()
+        self.fill()
+        theme.round_off(self, 16, BG)
+        self.shade.bind('<Button-1>', lambda _: self.close())
+        self.bind('<Escape>', lambda _: self.close())
+        self.place(relx=.5, rely=.49, anchor='center')
+        self.lift()
+        self.focus_force()
+
+    def state(self):
+        s = self.page.settings()
+        return [s.get(k) for k in self.WATCHED]
+
+    def fill(self):
+        page, old = self.page, self.body
+        self.body = f = tk.Frame(self, bg=BG)
+        self.name.configure(text=farm.named(self.c.key, page.kind(self.c)))
+        cells, note = page.basket(f, self.c)
+        row = tk.Frame(f, bg=BG)
+        row.pack(fill='x', pady=(12, 0))
+        for big, small, colour in cells:
+            w = tk.Frame(row, bg=BG)
+            w.pack(side='left', padx=(0, 36))
+            tk.Label(w, text=big, bg=BG, fg=colour, font=(FONT, 20, 'bold')).pack(anchor='w')
+            tk.Label(w, text=small, bg=BG, fg=DIM, font=(FONT, 11)).pack(anchor='w')
+        theme.Button(row, text='ฟาร์มต่อ', command=self.close, size=15, pady=9, padx=30).pack(side='right')
+        tk.Label(f, text='แก้ราคาหรือชุด: ใช้กับแมพถัดไป' + (f' · {note}' if note else ''), bg=BG, fg=DIM, font=(FONT, 11)).pack(anchor='w', pady=(8, 0))
+        if old:
+            old.destroy()
+        f.pack(fill='x')
+
+    def close(self, again=True):
+        """again: draws the page behind once more"""
+        page, page.shop = self.page, None
+        if self.state() != self.was:
+            page.rounds.reprice(self.c)
+        self.shade.destroy()
+        self.destroy()
+        if again:
+            page.show()
 
 
 class Risks(tk.Frame):

@@ -18,28 +18,46 @@ A companion for Path of Exile 2 on Windows: shows prices on top of the game and 
 ## What it does
 Numbers and names in the pictures are samples
 
+### Keys
+| Key | What it does |
+|---|---|
+| `I` | Opens the inventory as usual, and its prices appear |
+| `Y` | Reads the open window once: Stash tabs, Ritual Favours, Expedition rune book, Currency Exchange, the listing window, the death summary |
+| `Ctrl+Alt+C` | On an item: a card with its rolls and price |
+| `F8` | Similar items on the trade site |
+| `F7` | Crafting help for the copied item |
+| `Shift+F6` | Hides or shows prices |
+| `F6` | Turns the overlay on or off |
+
+All of them can be changed in ⚙, to single letters for `I` and `Y`, or to side mouse buttons. The rule speaks of a key press, so a keyboard key is the safer choice for `Y`.
+
 ### Prices on items in the game
 <img src="developer/docs/bag.jpg" alt="Prices on items in the inventory" width="420">
 
-- Press `i`: the inventory opens and its prices appear
-- Press `Y`: reads what is open once: Ritual Favours, special Stash tabs, the Expedition rune book, Currency Exchange
+**One key press reads the screen once**, as GGG's rules ask. After moving items, changing tabs or rerolling, press `Y` again. Prices go away with `Esc` or `Space`, when you walk off, or after a minute.
 
-**One key press reads the screen once**, as GGG's rules ask. After moving items or changing tabs, press `Y` again. Prices go away with `Esc` or `Space`, when you walk off, or after a minute. Both keys can be changed in ⚙.
+Prices are in d / c / ex, or coin pictures. With prices hidden, your loot is still recorded when you press `I`.
 
-Prices are in d / c / ex, or coin pictures. `Shift+F6` hides them; your loot is still recorded when you press `i`.
+<img src="developer/docs/frames.jpg" alt="Faint red frames on expensive uniques" width="300">
+
+Expensive items get a faint frame: red from 1 divine, with a gold line inside from 10 divine, like Mageblood or Headhunter. It follows market prices and works in the inventory, Stash and Ritual, not on items on the ground.
 
 ### Price advice when you list an item
-<img src="developer/docs/en/sell.jpg" alt="Price card for the item being listed" width="560">
+<img src="developer/docs/en/sell.jpg" alt="Price card above the listing window" width="440">
 
-Open the listing window in the game and press `Y`: a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
+Open the listing window in the game and press `Y`: a card above it shows the market price, what to list at, and a price to sell fast. For items of 1 slot that have a market price, so not for rares. It only advises and never types for you.
 
 ### Rolls and prices of an item
-Point at an item and hold `Ctrl+Alt+C`: a card in the game shows how well a unique rolled, or the tiers of a rare. Press `F8` for similar ones on the trade site.
+<img src="developer/docs/en/roll.png" alt="Card with the rolls of a unique" width="420">
+
+Point at an item and hold `Ctrl+Alt+C`: the card shows how well a unique rolled, or the tiers of a rare. Press `F8` for similar ones on the trade site.
+
+**Both cards can be moved.** Drag them anywhere; point at one for buttons to fade, resize, lock or close it. ⚙ → **Arrange cards in game** shows examples to put in place.
 
 ### Dashboard
 <img src="developer/docs/en/dashboard.png" alt="Dashboard" width="800">
 
-Profit today, a 14-day chart, which farm pays for you and your best loot. It records from game start to game end; just press `i` when the program says so.
+Profit today, a 14-day chart, which farm pays for you and your best loot. It records from game start to game end; just press `I` when the program says so.
 
 ### Prepare a farm
 <img src="developer/docs/en/shopping.png" alt="Shopping page" width="800">
@@ -49,6 +67,19 @@ Choose a farm, a cheap / medium / expensive set and how many maps. It shows what
 <img src="developer/docs/en/piles.png" alt="Typing a price for each pile" width="480">
 
 Press a price and type what you paid for each pile. The program works out the price of one and the cost per map.
+
+<img src="developer/docs/en/risks.png" alt="Map modifiers to skip" width="700">
+
+**Skip deadly maps** leaves out map modifiers that are dangerous for you, in the trade link and in the search text for the Stash. It suggests them from your build and your last deaths, or you choose.
+
+### While you farm
+<img src="developer/docs/en/farm.png" alt="The map in progress" width="800">
+
+Loot, cost, profit, gold and time of the map. Press `I` before leaving a map and before moving items to the Stash, so that the loot is recorded. **Every new map gets its own record by itself**; press End farm only when you stop or change to another farm.
+
+<img src="developer/docs/en/shop.png" alt="Buying supplies during a farm" width="700">
+
+**Buy supplies** opens over the page while the farm goes on. A new price or set counts from the next map.
 
 ### Tablet prices
 <img src="developer/docs/en/tablets.png" alt="Prices of all tablets" width="800">
@@ -74,11 +105,16 @@ Takes links from pobb.in, maxroll, pob.codes, poe2db and pastebin, or a PoB code
 
 Drag and zoom the passive tree. Blue is only yours, orange only theirs.
 
+### Themes
+<img src="developer/docs/en/themes.png" alt="The three themes" width="800">
+
+Three looks, chosen in ⚙.
+
 ### More
 - **History**: every map, by day and by farm. Costs can be changed later
-- **Stash value** and **Ritual items you deferred**
+- **Stash value** (press `Y` on each special tab) and **Ritual items you deferred** (press `Y` after deferring, before closing the window)
 - **Death records** (press `Y` on the death summary), **crafting help** and **price forecast**
-- **Hotkeys**: change them in ⚙, also for small keyboards without F keys, or use side mouse buttons
+- **English and Thai**: the program and item names
 
 ## Install
 1. Press the green **Code → Download ZIP** on this page

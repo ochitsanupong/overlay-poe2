@@ -185,12 +185,29 @@ class Rounds:
     def start(self, c):
         if self.by_itself:
             self.over()
-        p = self.page
-        cost = [[b.item, b.plan(1, p.put(c, b), p.lasts(b))[1], p.price(b)] for b in p.things(c)]
-        self.store.begin(c.key, farm.named(c.key, p.kind(c)), p.level(c), [x for x in cost if x[1]], p.rates()['divine'])
+        self.store.begin(c.key, *self.bill(c), self.page.rates()['divine'])
         self.last = time.monotonic()
         self.board.say('note', f'เริ่มฟาร์ม {self.title(self.now)}')
         self.open()
+
+    def bill(self, c):
+        """(name, set, what a map costs thing by thing) of a farm as it is set up now"""
+        p = self.page
+        cost = [[b.item, b.plan(1, p.put(c, b), p.lasts(b))[1], p.price(b)] for b in p.things(c)]
+        return farm.named(c.key, p.kind(c)), p.level(c), [x for x in cost if x[1]]
+
+    def reprice(self, c):
+        """Something else was bought, or for another price: from the next map on. Maps that began keep their cost."""
+        n = self.now
+        if n and n['farm'] == c.key:
+            n['name'], n['set'], n['cost'] = self.bill(c)
+            self.store.save()
+            self.board.say('note', f'ต้นทุนแมพถัดไป {self.each()}')
+
+    def each(self):
+        """What the next map costs, in words"""
+        its = self.now['cost']
+        return self.money(sum(n * p for _, n, p in its if p is not None)) + ('+' if any(p is None for *_, p in its) else '')
 
     # ---- while it goes
 
@@ -298,7 +315,7 @@ class Rounds:
         if not self.now:
             return
         self.board.round(self.now)
-        if self.live and self.live['do'].winfo_exists() and self.page.counting == 'run' and not self.editing:
+        if self.live and self.live['do'].winfo_exists() and self.page.counting == 'run' and not self.editing and not self.page.shop:
             if self.drawn != self.shape() and not self.typing():
                 self.page.show()
             else:
@@ -355,12 +372,15 @@ class Rounds:
             theme.Button(bar, text='■  จบฟาร์ม', command=self.finish, size=12, pady=5, bg='#c23a4e').pack(side='right')
         theme.Button(bar, text='❚❚  พักฟาร์ม' if n['going'] else '▶  ฟาร์มต่อ', command=self.pause, size=12, pady=5).pack(side='right', padx=6)
         theme.Button(bar, text='▫ จอเล็ก (PiP)', command=lambda: self.pip(), size=12, pady=5, bg=SOFT, fg=TEXT).pack(side='right')
+        c = farm.CONTENT.get(n['farm'])
+        if c and self.page.things(c):
+            theme.Button(bar, text='ซื้อของ', command=self.page.open_shop, size=12, pady=5, padx=16).pack(side='right', padx=6)
         self.live = {'do': theme.Banner(rows, 16, 10), 'sum': tk.Label(rows, bg=BG, fg=TEXT, font=(FONT, 12, 'bold'), anchor='w')}
         self.live['do'].pack(fill='x', pady=(0, 8))
         if r:
             self.live.update(self.record(rows, r, self.page.show))
         else:
-            tk.Label(rows, text='เข้าแมพแล้วจะเริ่มนับเอง · 1 แมพ = 1 บันทึกในประวัติ', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=12)
+            tk.Label(rows, text='เข้าแมพแล้วจะเริ่มนับเอง เปลี่ยนแมพก็ขึ้นรายการใหม่ให้เอง' + (f' · ต้นทุนแมพถัดไป {self.each()}' if n['cost'] else ''), bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=12)
         self.live['sum'].pack(fill='x', pady=(8, 0))
         self.numbers()
 
@@ -504,7 +524,7 @@ class Rounds:
         f.pack(fill='x', pady=(0, 8))
         top = tk.Frame(f, bg=CARD)
         top.pack(fill='x', pady=(0, 4))
-        tk.Label(top, text='ต้นทุน' + ('เฉลี่ยต่อแมพ' if many else 'ของแมพนี้'), bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(side='left')
+        tk.Label(top, text='ต้นทุนเฉลี่ยต่อแมพ' if many else 'ต้นทุนของแมพนี้', bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(side='left')
         if edit:
             return self.edit(f, r, again)
         if not many:
