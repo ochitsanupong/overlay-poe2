@@ -9,7 +9,7 @@
 > กฎของ GGG: *"Reading from the screen or clipboard may only be performed once per manual key press."* (อ่านจอหรือคลิปบอร์ดได้ครั้งเดียวต่อการกดปุ่มเองหนึ่งครั้ง)<br>
 > อ้างอิง: [Path of Exile Developer Docs หัวข้อ API Policies and Third-Party Requirements](https://www.pathofexile.com/developer/docs) · [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy)
 >
-> **กรุณาใช้รุ่น 2026.12.27.32 ขึ้นไป** รุ่นเก่ากว่านั้นอ่านจอตลอดเวลา ซึ่งผิดกฎข้อนี้ GGG ไม่รับรองเครื่องมือไหนเลย ผู้ใช้ต้องรับความเสี่ยงเอง [เราทำตามแต่ละข้ออย่างไร](#กฎของ-ggg)
+> GGG ไม่รับรองเครื่องมือไหนเลย ผู้ใช้ต้องรับความเสี่ยงเอง [เราทำตามแต่ละข้ออย่างไร](#กฎของ-ggg)
 
 โปรแกรมคู่หู Path of Exile 2 สำหรับ Windows: แสดงราคาของบนจอเกม และจดผลฟาร์มให้เอง ใช้ได้ทั้งภาษาไทยและอังกฤษ
 

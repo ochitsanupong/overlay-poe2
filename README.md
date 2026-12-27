@@ -9,7 +9,7 @@
 > GGG's rule: *"Reading from the screen or clipboard may only be performed once per manual key press."*<br>
 > Reference: [Path of Exile Developer Docs, API Policies and Third-Party Requirements](https://www.pathofexile.com/developer/docs) · [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy)
 >
-> **Update to 2026.12.27.32 or later.** Older versions read the screen all the time, which breaks this rule. GGG does not approve any tool, so use it at your own risk. [How we follow each rule](#gggs-rules)
+> GGG does not approve any tool, so use it at your own risk. [How we follow each rule](#gggs-rules)
 
 A companion for Path of Exile 2 on Windows: shows prices on top of the game and keeps your farming records. The program speaks English and Thai.
 
