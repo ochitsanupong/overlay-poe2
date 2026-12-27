@@ -57,8 +57,16 @@ def game_rect():
     h = user32.GetForegroundWindow()
     buf = ctypes.create_unicode_buffer(64)
     user32.GetWindowTextW(wintypes.HWND(h), buf, 64)
-    if buf.value != TITLE:
-        return None
+    return area(h) if buf.value == TITLE else None
+
+
+def game_area():
+    """The same, also when it is not in front."""
+    h = user32.FindWindowW(None, TITLE)
+    return area(h) if h else None
+
+
+def area(h):
     r, p = wintypes.RECT(), wintypes.POINT(0, 0)
     user32.GetClientRect(wintypes.HWND(h), ctypes.byref(r))
     user32.ClientToScreen(wintypes.HWND(h), ctypes.byref(p))
@@ -359,7 +367,7 @@ class Reader:
             return '', '#7d8894'
         (a, _), (b, colour) = (price_text(v, self.divine, self.exalted) for v in (low, high))
         text = b if (high + .1) / (low + .1) < 1.5 else f'{a}-{b}?'
-        return '~' * any(i.get('unique') or i.get('about') for i in its) + text, colour
+        return '~' * any(i.get('about') for i in its) + text, colour
 
     def label(self, hit, count=1, part=1):
         name, _, gap, other = hit
@@ -368,8 +376,10 @@ class Reader:
         worth = it['chaos'] * (count if many else 1) * part
         text, colour = price_text(worth, self.divine, self.exalted)
         text = '=' * bool(many) + text      # for the whole stack
-        if it.get('unique') or it.get('about'):
-            text = '~' + text       # average of that unique, or least of that tablet: rolls can change it a lot
+        if it.get('about'):
+            text = '~' + text       # least of that tablet: rolls can change it a lot
+        elif it.get('unique'):
+            text += '+'     # of a usual one, and most are badly rolled: a good one is worth more, see rolls.py
         # two look-alikes with very different prices: show the doubt
         if other and gap > M.TIE and not .5 < (self.items[other]['chaos'] + .1) / (it['chaos'] + .1) < 2:
             text += '?'
@@ -538,7 +548,8 @@ class Overlay:
         self.heard = set()              # items of the Favours window that made it already
         self.parts = {}                 # {'favours' | 'expedition' | 'exchange' | a stash.PART value: False} hides that one
         self.on_bag = self.on_rich = lambda *a: None    # called with Reader.details of the bag at each look, and with new expensive items in Favours
-        self.craft = self.play = self.pip = None   # called for their key
+        self.craft = self.web = self.play = self.pip = None   # called for their key
+        self.copied, self.clip = None, user32.GetClipboardSequenceNumber()      # called when something was copied in the game; Windows counts the changes
         self.plates = Plates()
         self.sell, self.called = sell.Sell(), lambda name: name       # the window where a price is set; called: gives the name for the player
         self.keys, self.title = hotkeys.Keys(), root.title()      # keys that count while the game or this program is in front
@@ -566,6 +577,7 @@ class Overlay:
         """Shows nothing over the game any more, or again. The window goes away as a whole: even an empty one over a game costs it time."""
         self.quiet, self.next = quiet, 0
         if quiet:
+            self.on_sell(None, None)
             self.draw(None, [])
         if quiet != self.hidden:
             self.hidden = quiet
@@ -581,13 +593,19 @@ class Overlay:
             self.tell('ราคาในเกม', not self.quiet)
         elif action == 'craft' and self.craft:
             self.craft()
+        elif action == 'web' and self.web:
+            self.web()
         elif action == 'play' and self.play:
             self.play()
         elif action == 'pip' and self.pip:
             self.pip()
 
     def tell(self, text, on):
-        """Says over the game for a moment what a key did. In a window of its own, as the other one may be away."""
+        """Says over the game for a moment what a key did."""
+        self.say([[(text + ': ', PALE, True), ('เปิด' if on else 'ปิด', '#5fe07a' if on else '#ff7a7a', True)]], 1.5)
+
+    def say(self, lines, seconds):
+        """Lines of [(text, colour, bold)] over the game, for so long. In a window of its own, as the other one may be away."""
         rect = game_rect()
         if not rect:
             return
@@ -608,15 +626,17 @@ class Overlay:
             w.after_cancel(w.job)
         size = max(16, round(rect[3] / 48))
         c.delete('all')
-        a = c.create_text(0, 0, text=text + ': ', anchor='w', fill=PALE, font=(theme.FONT, -size, 'bold'))
-        c.create_text(c.bbox(a)[2], 0, text='เปิด' if on else 'ปิด', anchor='w', fill='#5fe07a' if on else '#ff7a7a', font=(theme.FONT, -size, 'bold'))
+        for i, line in enumerate(lines):
+            x, y, px = 0, round(size * 1.65 * i), size if not i else round(size * .74)
+            for text, colour, bold in line:
+                x = c.bbox(c.create_text(x, y, text=text, anchor='w', fill=colour, font=(theme.FONT, -px, 'bold' if bold else 'normal')))[2]
         x0, y0, x1, y1 = c.bbox('all')
         x0, y0, x1, y1 = x0 - size, y0 - size // 3, x1 + size, y1 + size // 3
-        c.tag_lower(c.create_polygon(rounded(x0, y0, x1, y1, (y1 - y0) / 2), smooth=True, fill='#101014', outline=''))
+        c.tag_lower(c.create_polygon(rounded(x0, y0, x1, y1, min(size, (y1 - y0) / 2)), smooth=True, fill='#101014', outline=''))
         c.configure(width=x1 - x0, height=y1 - y0, scrollregion=(x0, y0, x1, y1))
         w.geometry(f'{x1 - x0}x{y1 - y0}+{rect[0] + (rect[2] - x1 + x0) // 2}+{rect[1] + rect[3] // 8}')
         w.deiconify()
-        w.job = w.after(1500, w.withdraw)
+        w.job = w.after(round(seconds * 1000), w.withdraw)
 
     sign = None
     on_quiet = staticmethod(lambda quiet: None)     # called when a key changed it
@@ -625,6 +645,11 @@ class Overlay:
         for action in self.keys.pressed(down):
             if in_front(self.title):
                 self.act(action)
+        clip = user32.GetClipboardSequenceNumber()
+        if clip != self.clip:
+            self.clip = clip
+            if self.copied and in_front():
+                self.copied()
         if time.monotonic() >= self.next:
             try:
                 self.tick()
@@ -639,6 +664,7 @@ class Overlay:
         self.bag_open = False
         rect = game_rect() if self.on and self.reader else None
         if not rect:
+            self.on_sell(None, None)
             self.status = 'off' if not self.on else 'back' if user32.FindWindowW(None, TITLE) else 'nogame'
             return self.draw(None, [])
         x, y, w, h = rect
@@ -705,7 +731,12 @@ class Overlay:
                 if self.sums and found:
                     extra.append(rd.sum_label(found, gx, gy - 3 * rd.k))
         if self.parts.get('sell', True) and not self.quiet:
-            extra += self.guide(frame)
+            advice = self.guide(frame)
+            self.gone = 0 if advice else self.gone + 1
+            if advice or self.gone > 1:     # not found once only is a misread
+                self.on_sell(*(advice or (None,)), rect)
+        else:
+            self.on_sell(None, rect)
         labels = [t for t in labels if t[2]]
         if self.quiet:
             self.status, self.count = 'quiet', 0
@@ -713,17 +744,16 @@ class Overlay:
         self.status, self.count = 'show' if labels or extra else 'wait', len(labels)
         self.draw((x, y), labels + extra, [f[3] for f in frames])
 
+    gone = 0
+    on_sell = staticmethod(lambda what, rect: None)     # called with what guide() gives, or None
+
     def guide(self, frame):
-        """What to ask for the item whose price is being set in the game, under that window"""
+        """What to ask for the item whose price is being set in the game: ((advice, place of that window in the game, scale),), () without one"""
         at, rd = self.sell.find(frame), self.reader
-        if not at:
-            return []
-        name = self.sell.item(frame, at, rd.matchers[1, 1], rd.cell)
+        name = at and self.sell.item(frame, at, rd.matchers[1, 1], rd.cell)
         if not name:
-            return []
-        what = sell.advice(name, rd.items[name], self.sell.rarity(frame, at), rd.divine, rd.exalted, self.called(name))
-        k = self.sell.k
-        return [(at[0] + sell.UNDER[0] * k, at[1] + (sell.UNDER[1] + 10) * k, what, '', 'card')]
+            return ()
+        return (sell.advice(name, rd.items[name], self.sell.rarity(frame, at), rd.divine, rd.exalted, self.called(name)), at, self.sell.k),
 
     def ring(self, found):
         """One sound for expensive items that were not in the Favours window at the last look."""
@@ -769,9 +799,6 @@ class Overlay:
                 self.canvas.tag_lower(self.items[key][0])
             else:
                 x, y, text, colour, anchor = key[1:]
-                if anchor == 'card':
-                    self.items[key] = sell.card(self.canvas, x, y, self.reader.h / sell.HIGH, text, self.reader.items.get(text[0], {}).get('icon'))
-                    continue
                 if anchor in ('item', 'middle'):
                     p = self.plates.get(self.reader.items, text, colour, round(self.reader.cell), self.canvas, self.coins)
                     self.items[key] = self.canvas.create_image(x - 2 * (anchor == 'item'), y - 1, image=p, anchor='se' if anchor == 'item' else 's'),

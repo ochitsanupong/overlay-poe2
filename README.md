@@ -22,6 +22,9 @@ Prices are in d / c / ex, or coin pictures. `Shift+F6` hides them; your loot is 
 
 Open the listing window in the game and a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
 
+### Rolls and prices of an item
+Point at an item and hold `Ctrl+Alt+C`: a card in the game shows how well a unique rolled, or the tiers of a rare. Press `F8` for similar ones on the trade site.
+
 ### Dashboard
 <img src="developer/docs/en/dashboard.png" alt="Dashboard" width="800">
 

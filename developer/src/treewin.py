@@ -190,7 +190,7 @@ class View(tk.Canvas):
         a = self.create_text(0, 0, text=v[3], fill=GOLD, font=(FONT, 12, 'bold'), anchor='nw', tags='tip')
         self.create_text(0, self.bbox(a)[3] + 2, text='\n'.join(self.tree.stats[s] for s in v[4]), fill=TEXT, font=(FONT, 11), anchor='nw', width=380, tags='tip')
         x0, y0, x1, y1 = self.bbox('tip')
-        self.tag_lower(self.create_rectangle(x0 - 10, y0 - 6, x1 + 10, y1 + 6, fill='#22212b', outline=theme.EDGE, tags='tip'), a)
+        self.tag_lower(self.create_rectangle(x0 - 10, y0 - 6, x1 + 10, y1 + 6, fill=theme.RAISED, outline=theme.EDGE, tags='tip'), a)
         w, h = x1 - x0 + 20, y1 - y0 + 12
         x = e.x + 18 if e.x + 18 + w < self.w else e.x - 18 - w
         self.move('tip', max(0, x) + 10 - x0, max(0, min(e.y + 12, self.h - h)) + 6 - y0)

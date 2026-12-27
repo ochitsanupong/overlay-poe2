@@ -154,6 +154,39 @@ def any3(name):
     return Buy(name, '3 แผ่น ใช้ได้ 10 แมพ', 'ม็อดอะไรก็ได้ เอาแผ่นถูกสุด', Spec(name), 3, 10)
 
 
+# modifiers of a waystone that kill or slow down, for the player to leave out: (group, [(modifier id, what it does)])
+RISKS = (('เราอึดน้อยลง', (('MapPlayerMaximumResists1', 'ค่าต้านสูงสุดของเราลดลง'), ('MapPlayerRecoveryRate1', 'ฟื้น Life / ES ช้าลง'), ('MapPlayerElementalWeakness1', 'โดนสาป Elemental Weakness'),
+                          ('MapPlayerFlaskChargeGain1', 'ขวดยาได้ชาร์จน้อยลง'), ('MapPlayerEnfeeble1', 'โดนสาป Enfeeble'), ('MapPlayerTemporalChains1', 'โดนสาป Temporal Chains'), ('MapPlayerCooldownRecovery1', 'คูลดาวน์ช้าลง'))),
+         ('มอนตีแรงขึ้น', (('MapMonstersElementalPenetration1', 'เจาะต้านธาตุ'), ('MapMonsterCritIncrease1', 'คริบ่อยและแรงขึ้น'), ('MapMonsterDamageIncrease1', 'ดาเมจเพิ่ม'), ('MapMonsterSpeedIncrease3', 'ตี ร่าย เดิน เร็วขึ้น'), ('MapMonsterAccuracy1', 'ตีแม่นขึ้น'),
+                          ('MapMonsterDamageAsFire1', 'เสริมดาเมจไฟ'), ('MapMonsterDamageAsCold1', 'เสริมดาเมจเย็น'), ('MapMonsterDamageAsLightning1', 'เสริมดาเมจสายฟ้า'), ('MapMonsterDamageAsChaos1', 'เสริมดาเมจเคออส'))),
+         ('สถานะและพื้น', (('MapSpreadBurningGround1', 'พื้นลุกไหม้'), ('MapSpreadChilledGround1', 'พื้นหนาวเย็น'), ('MapSpreadShockedGround1', 'พื้นช็อค'), ('MapMonsterPoisoning1', 'ติดพิษ'), ('MapMonsterBleeding1', 'ติดเลือดไหล'),
+                          ('MapMonsterArmourBreak1', 'หักเกราะ'), ('MapMonsterStunBuildup1', 'สตันง่ายขึ้น'), ('MapMonsterElementAilmentChance1', 'ติดสถานะธาตุง่ายขึ้น'))),
+         ('มอนตายช้า', (('MapMonsterLifeIncrease1', 'Life เยอะขึ้น'), ('MapMonsterElementalResistances1', 'ต้านธาตุสูงขึ้น'), ('MapMonsterArmoured1', 'หุ้มเกราะ'), ('MapMonsterEvasive1', 'หลบหลีก'), ('MapMonsterEnergyShield1', 'มีโล่พลังงาน'),
+                        ('MapMonsterStunAilmentThreshold1', 'ติดสตันยาก'), ('MapMonstersBaseSelfCriticalMultiplier1', 'รับดาเมจคริน้อยลง'), ('MapMonstersCurseEffectOnSelf1', 'คำสาปได้ผลน้อยลง'))))
+DEADLY = 'MapPlayerMaximumResists1', 'MapMonstersElementalPenetration1', 'MapPlayerRecoveryRate1', 'MapMonsterCritIncrease1', 'MapPlayerElementalWeakness1'       # bad for every build
+
+
+def suggest(stats, fell=()):
+    """{modifier id: why} to leave out for a build. stats: its numbers (builds.STATS), {} without one; fell: what did the most damage in each of the last deaths"""
+    out = dict.fromkeys(DEADLY, '')
+    has = lambda k: stats.get(k) or 0
+    for k, name, i in (('fire', 'ไฟ', 'MapMonsterDamageAsFire1'), ('cold', 'เย็น', 'MapMonsterDamageAsCold1'), ('lightning', 'สายฟ้า', 'MapMonsterDamageAsLightning1'), ('chaos', 'เคออส', 'MapMonsterDamageAsChaos1')):
+        if k in stats and has(k) < (50 if k == 'chaos' else 75):
+            out[i] = f'ต้าน{name} {has(k):.0f}%'
+        elif list(fell).count(k) >= 2:
+            out[i] = f'ตายเพราะ{name} {list(fell).count(k)} ครั้ง'
+    if 'chaos' in stats and has('chaos') < 50:
+        out['MapMonsterPoisoning1'] = f'ต้านเคออส {has("chaos"):.0f}%'
+    if has('armour') >= 5000:
+        out['MapMonsterArmourBreak1'] = f'พึ่ง Armour {has("armour"):,.0f}'
+    if has('evasion') >= 5000:
+        out['MapMonsterAccuracy1'] = f'พึ่ง Evasion {has("evasion"):,.0f}'
+    if has('regen') < 0:
+        out['MapPlayerFlaskChargeGain1'] = 'Life regen ติดลบ'
+    if list(fell).count('phys') >= 2:
+        out['MapMonsterDamageIncrease1'] = f'ตายเพราะกายภาพ {list(fell).count("phys")} ครั้ง'
+    return out
+
 PLAIN = Buy('Waystone (Tier 15)', 'แมพละ 1 ใบ', 'ใบธรรมดาก็พอ', Spec('Waystone', tier=15), 1)
 LEVELS = ('ถูก', 'กลาง', 'แพง')
 GUIDE = {'abyss': 'ถูก'}        # the set that is the guide's own list, SHOP; it is the expensive one of the other farms

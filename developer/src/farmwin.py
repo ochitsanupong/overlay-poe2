@@ -46,6 +46,7 @@ class Page:
             b.pack(side='left', padx=(0, 16))
             b.bind('<<ComboboxSelected>>', self.change)
         theme.Button(row, text='ดูตัวเลขสดบนเว็บ', command=lambda: webbrowser.open(farm.LIVE), size=9, pady=3, bg=SOFT, fg=TEXT, bold=False).pack(side='right')
+        self.hero = lambda: ({}, '', ())     # the player's build: its numbers, its name, and what the last deaths were from
         self.piles = None       # the sheet over the page where a price is typed
         if 'dose' not in saved:     # from before 2026.12.27.5
             noted = dict(saved.get('noted', {}))
@@ -387,7 +388,7 @@ class Page:
 
     def table(self, left, c, things, n, league):
         """The things to buy, a line each. Gives back the number of those without a price."""
-        f = theme.card(left, padx=10, pady=6)
+        f = theme.card(left, padx=10, pady=6, main=True)
         f.pack(fill='x')
         f.columnconfigure(1, weight=1)
         for i, (name, w) in enumerate((('', 52), ('', 0), ('ซื้อ', 150), ('ราคาต่อชิ้น', 128), ('ต่อแมพ', 96), ('', 84))):
@@ -410,6 +411,8 @@ class Page:
             parts += [w, tk.Label(w, text=runwin.cut(self.thai.get(b.item, b.item), 30), bg=CARD, fg=ink, font=(FONT, 13, 'bold')), tk.Label(w, text=runwin.cut(b.why, 56), bg=CARD, fg=DIM, font=(FONT, 11))]
             for x in parts[2:]:
                 x.pack(anchor='w')
+            if b.spec and b.spec.base == 'Waystone':
+                self.safe_line(w)
             if p is None:
                 cost, colour = 'ใส่ราคา', RED if many else DIM
             else:
@@ -417,7 +420,7 @@ class Page:
             x = tk.Label(f, text=self.exact(p * each, 2) if p is not None and many else '', bg=CARD, fg=GOLD, font=(FONT, 13, 'bold'))
             x.grid(row=r + 1, column=4, sticky='e', padx=(0, 12))
             parts.append(x)
-            theme.Button(f, text='เทรด ↗', command=lambda b=b: webbrowser.open(b.find(league)), size=11, pady=4, padx=12).grid(row=r + 1, column=5)
+            theme.Button(f, text='เทรด ↗', command=lambda b=b: self.trade(b, league), size=11, pady=4, padx=12).grid(row=r + 1, column=5)
             w = tk.Frame(f, bg=CARD)
             w.grid(row=r + 1, column=2, sticky='e', padx=(0, 12))
             its = [tk.Label(w, text=f'{many} {word}' if many else 'มีเผื่อไว้', bg=CARD, fg=ink, font=(FONT, 13, 'bold'))]
@@ -431,6 +434,40 @@ class Page:
                 x.configure(cursor='hand2')
                 x.bind('<Button-1>', lambda _, b=b: self.open_row(c, b))
         return unknown
+
+    # ---- waystones without the modifiers that kill
+
+    def avoided(self):
+        """(ids of the modifiers the player does not want, revives that must be left or None)"""
+        s = self.settings()
+        ids = s.get('avoid')
+        return list(self.suggested()) if ids is None else ids, 1 if s.get('revive') else None
+
+    def suggested(self):
+        stats, _, fell = self.hero()
+        return farm.suggest(stats, fell)
+
+    def spec(self, b):
+        """What to search for, with what the player leaves out"""
+        return b.spec.without(*self.avoided()) if b.spec and b.spec.base == 'Waystone' and self.settings().get('safe') else b.spec
+
+    def trade(self, b, league):
+        spec = self.spec(b)
+        webbrowser.open(spec.link(league) if spec else b.find(league))
+
+    def safe_line(self, parent):
+        """The tick under a waystone"""
+        r = tk.Frame(parent, bg=CARD)
+        r.pack(anchor='w', pady=(3, 6))
+        r.kept = v = tk.BooleanVar(r, value=bool(self.settings().get('safe')))
+        theme.check(r, 'ตัดแมพที่ตายง่าย', v, lambda: self.set(safe=v.get()), size=12).pack(side='left')
+        if v.get():
+            n = len(self.avoided()[0]) + bool(self.avoided()[1])
+            theme.Button(r, text=f'แนะนำตาม build ({n})' if self.settings().get('avoid') is None else f'เลือกเอง ({n})', command=self.open_risks, size=11, pady=3, padx=11, bg=SOFT, fg=TEXT).pack(side='left', padx=(10, 0))
+
+    def open_risks(self):
+        if not (self.piles and self.piles.winfo_exists()):
+            self.piles = Risks(self)
 
     def one(self, chaos):
         """The price of one: 0.8c, 55c or 1.2d"""
@@ -549,7 +586,7 @@ class Piles(tk.Frame):
             self.word(r, after, (0, 28))
         if b.share < 1:
             self.word(r, f'ใส่ 1 ใน {1 / b.share:g} แมพ')
-        f = tk.Frame(self, bg='#22212b', padx=20, pady=12)
+        f = tk.Frame(self, bg=theme.RAISED, padx=20, pady=12)
         f.pack(fill='x', pady=(18, 0))
         theme.round_off(f, 12, CARD, edge='')
         self.sums = []
@@ -566,7 +603,7 @@ class Piles(tk.Frame):
         if noted:
             theme.Button(r, text='ล้างราคา', command=self.forget, size=11, pady=6, padx=12, bg=SOFT, fg=TEXT, bold=False).pack(side='left', padx=(0, 6))
         if b.spec:
-            copy_button(r, 'คัดลอก regex', lambda: b.spec.regex(page.labels()), size=11, pady=6, padx=12).pack(side='left')
+            copy_button(r, 'คัดลอก regex', lambda: page.spec(b).brief(page.labels())[0], size=11, pady=6, padx=12).pack(side='left')
         theme.round_off(self, 16, BG)
         self.count()
         self.shade.bind('<Button-1>', lambda _: self.close())
@@ -705,6 +742,80 @@ class Piles(tk.Frame):
 
     def forget(self):
         self.page.note(self.b, None)
+        self.close()
+        self.page.show()
+
+    def close(self):
+        self.shade.destroy()
+        self.destroy()
+
+
+class Risks(tk.Frame):
+    """The sheet with the modifiers of waystones to leave out, for the trade site and the search box of the stash"""
+
+    def __init__(self, page):
+        root = page.frame.winfo_toplevel()
+        self.page, self.shade = page, theme.shade(root)
+        super().__init__(root, bg=CARD, padx=26, pady=20, highlightthickness=1, highlightbackground=theme.EDGE, highlightcolor=theme.EDGE)
+        ids, revive = page.avoided()
+        self.good = page.suggested()
+        top = tk.Frame(self, bg=CARD)
+        top.pack(fill='x')
+        w = tk.Frame(top, bg=CARD)
+        w.pack(side='left')
+        tk.Label(w, text='ม็อดแมพที่ไม่เอา', bg=CARD, fg=TEXT, font=(FONT, 17, 'bold')).pack(anchor='w')
+        tk.Label(w, text='ติ๊กอันที่ build ของคุณแพ้ทาง ปุ่มเทรดกับ regex จะตัดให้ · ยิ่งตัดเยอะ ของยิ่งน้อยและแพงขึ้น', bg=CARD, fg=DIM, font=(FONT, 12)).pack(anchor='w')
+        theme.Button(top, text='✕', command=self.close, size=12, pady=4, padx=11, bg=SOFT, fg=TEXT).pack(side='right', anchor='n', padx=(30, 0))
+        grid = tk.Frame(self, bg=CARD)
+        grid.pack(fill='x', pady=(14, 0))
+        self.picked = {}
+        for column, (group, its) in enumerate(farm.RISKS):
+            f = tk.Frame(grid, bg=CARD)
+            f.grid(row=0, column=column, sticky='nw', padx=(0 if not column else 26, 0))
+            tk.Label(f, text=group, bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(anchor='w', pady=(0, 4))
+            for i, what in its:
+                v = self.picked[i] = tk.BooleanVar(self, value=i in ids)
+                theme.check(f, what, v, self.count, size=12).pack(anchor='w', pady=2)
+        self.revive = tk.BooleanVar(self, value=bool(revive))
+        theme.check(self, 'ต้องตายได้อย่างน้อย 1 ครั้ง (แมพ 6 ม็อดตายครั้งเดียวจบ แต่ต้อง 6 ม็อดถึงใส่แท็บเล็ตได้ 3 ใบ)', self.revive, self.count, size=12).pack(anchor='w', pady=(14, 0))
+        name = page.hero()[1]
+        names = {i: what for _, its in farm.RISKS for i, what in its}
+        why = '  ·  '.join(f'{names[i]} ({x})' for i, x in self.good.items() if x)
+        self.why = tk.Label(self, bg=CARD, fg=GREEN, font=(FONT, 12), wraplength=790, justify='left')
+        self.why.words = (f'แนะนำจาก build "{name}" ให้แล้ว' if name else 'ยังไม่มี build ของคุณ จึงแนะนำอันที่อันตรายกับทุก build · เพิ่มที่หน้า Build เพื่อให้ตรงขึ้น') + (f'\nเพิ่มจากชุดปกติ: {why}' if why else '')
+        self.why.pack(anchor='w', pady=(12, 0))
+        self.said = tk.Label(self, bg=CARD, font=(FONT, 11))
+        self.said.pack(anchor='w', pady=(6, 0))
+        r = tk.Frame(self, bg=CARD)
+        r.pack(fill='x', pady=(12, 0))
+        theme.Button(r, text='บันทึก', command=self.save, size=14, pady=8, padx=34).pack(side='right')
+        theme.Button(r, text='ยกเลิก', command=self.close, size=13, pady=8, padx=18, bg=SOFT, fg=TEXT, bold=False).pack(side='right', padx=8)
+        theme.Button(r, text='แนะนำตาม build', command=lambda: self.pick(self.good), size=11, pady=6, padx=12, bg=SOFT, fg=TEXT, bold=False).pack(side='left')
+        theme.Button(r, text='เอาออกหมด', command=lambda: self.pick(()), size=11, pady=6, padx=12, bg=SOFT, fg=TEXT, bold=False).pack(side='left', padx=6)
+        theme.round_off(self, 16, BG)
+        self.count()
+        self.shade.bind('<Button-1>', lambda _: self.close())
+        self.bind('<Escape>', lambda _: self.close())
+        self.place(relx=.5, rely=.47, anchor='center')
+        self.lift()
+        self.focus_force()
+
+    def ids(self):
+        return [i for i, v in self.picked.items() if v.get()]
+
+    def pick(self, ids):
+        for i, v in self.picked.items():
+            v.set(i in ids)
+        self.count()
+
+    def count(self):
+        n, same = len(self.ids()), set(self.ids()) == set(self.good)
+        self.why.configure(text=self.why.words if same else 'เลือกเองอยู่ · กด "แนะนำตาม build" เพื่อให้โปรแกรมเลือกให้', fg=GREEN if same else DIM)
+        no_room = farm.Spec('Waystone', tier=16, props={'pack': 20}, corrupted=True).without(self.ids()).brief(self.page.labels())[1]
+        self.said.configure(text=f'ตัด {n} ม็อด' + (' · ของอาจเหลือน้อยมาก' if n > 10 else '') + (f' · ช่องค้นหาในคลังสั้น regex ใส่ได้แค่ {n - no_room} ม็อดแรก' if no_room else ''), fg=GOLD if n > 10 else DIM)
+
+    def save(self):
+        self.page.save_settings(avoid=None if set(self.ids()) == set(self.good) else self.ids(), revive=self.revive.get())
         self.close()
         self.page.show()
 

@@ -14,8 +14,9 @@ import sys
 HERE = pathlib.Path(__file__).parent
 CHOICES = {'ไทย': 'th', 'English': 'en'}
 UI = 'th'
+LOOK = None      # of theme.LOOKS; that is read here because both have to be known before anything else is loaded
 TEXTS, KEPT, BACK = {}, {}, {}      # {Thai: English}; those that also stand in files, and the other way round
-RAW = {'tongue.py', 'mapper.py'}    # these look for texts of the game
+RAW = {'tongue.py', 'mapper.py', 'rolls.py'}    # these look for texts of the game
 GAME = {'craft.py': {'ธรรมดา', 'ปกติ', 'เมจิก', 'แรร์', 'ยูนิค'}}
 SPLIT = re.compile(r'(/|\+| · )')
 
@@ -90,11 +91,12 @@ def usual():
 
 def start(folder, main=None):
     """Chooses the language, before the other modules are loaded. In English, runs the main file `main` again and gives True."""
-    global UI
+    global UI, LOOK
     if TEXTS:
         return False
     try:
-        UI = json.loads((folder / 'settings.json').read_text(encoding='utf-8')).get('ui', 'th')
+        d = json.loads((folder / 'settings.json').read_text(encoding='utf-8'))
+        UI, LOOK = d.get('ui', 'th'), d.get('look')
     except FileNotFoundError:
         UI = usual()
     except (OSError, ValueError, AttributeError):

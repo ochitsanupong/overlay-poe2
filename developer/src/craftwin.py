@@ -47,10 +47,10 @@ class Window:
         if self.photo:
             self.icon.configure(image=self.photo, width=74, height=74)
 
-    def open(self):
-        """Shows the item in the clipboard."""
+    def open(self, text=None):
+        """Shows the item of a copied text, or the one in the clipboard."""
         try:
-            text = self.root.clipboard_get()
+            text = text or self.root.clipboard_get()
         except tk.TclError:
             text = ''
         self.build()

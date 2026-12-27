@@ -2,6 +2,7 @@
 
 Every piece of text is cut from the modifiers of the game to the shortest part that no other modifier has. Data: maps.json, made by tools/maps.py.
 """
+import copy
 import json
 import pathlib
 import re
@@ -97,12 +98,28 @@ def at_least(n):
 class Spec:
     def __init__(self, base, must=(), avoid=(), props=None, tier=None, corrupted=None, any=False, also=()):
         """must: [(modifier id, least number or None)]; avoid: [modifier id]; props: {key of PROPS: least}; any: one of must is enough; also: besides must, at least one of these"""
-        self.also = list(also)
+        self.also, self.revives = list(also), None      # revives: at least so many left in the map
         self.base, self.must, self.avoid, self.props, self.tier, self.corrupted, self.any = base, list(must), list(avoid), dict(props or {}), tier, corrupted, any
 
     @property
     def tablet(self):
         return self.base in KINDS
+
+    def without(self, ids, revives=None):
+        """The same search that leaves out these modifiers."""
+        new = copy.copy(self)
+        new.avoid, new.revives = self.avoid + [i for i in ids if i in MODS and i not in self.avoid], revives
+        return new
+
+    def brief(self, labels=None):
+        """(text for the search box that fits in it, number of modifiers it has no room for)"""
+        new, n = copy.copy(self), len(self.avoid)
+        for k in range(n + 1):
+            new.avoid = self.avoid[:n - k]
+            text = new.regex(labels)
+            if len(text) <= LIMIT:
+                return text, k
+        return text, n
 
     def regex(self, labels=None, game=None):
         """Text for the search box. labels: {key of PROPS: text on a real waystone}; game: its language"""
@@ -149,6 +166,8 @@ class Spec:
         if self.tablet:     # nobody wants a half used one, at the price of a new one
             groups.append({'type': 'and', 'filters': [trade.unused()]})
         filters = {PROPS[p][3]: low for p, low in self.props.items() if PROPS[p][3]}
+        if self.revives:
+            filters['map_revives'] = self.revives
         return trade.search(league, self.base if self.tablet or not self.tier else f'Waystone (Tier {self.tier})', groups=groups, maps=filters, corrupted=self.corrupted)
 
     def missing(self):

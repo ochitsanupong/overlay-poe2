@@ -1,17 +1,33 @@
-"""Looks of the program, after www.co2dev.com: violet on near black, buttons like pills, round cards."""
+"""Looks of the program: violet on near black after www.co2dev.com, or dark blue with lines from violet to green and corners of metal."""
 import ctypes
 import pathlib
 import tkinter as tk
 import tkinter.font
 from tkinter import ttk
 
-from PIL import Image, ImageDraw, ImageFont, ImageGrab, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageGrab, ImageTk
+
+import tongue
 
 BG, CARD, TEXT, DIM = '#0e0e11', '#1a1a20', '#f1eff5', '#a59fb4'
 ACCENT, GREEN, RED, BLUE, GOLD = '#cdbdff', '#5fe07a', '#ff7a7a', '#9bb4ff', '#ffc857'
 EDGE, SOFT, ON = '#2d2a38', '#272631', '#7a26d6'
 PILL = '#8e2de2', '#6900b3'      # a main button, from left to right
 WELL = '#0b0b0e'        # boxes to type in
+RAISED = '#22212b'      # what lies on a card
+MARKED = '#34323f'      # a card that was picked
+RIM = None      # line around a button that is not on
+
+LOOKS = {'ม่วงดำ (เดิม)': 'violet', 'ม่วงเขียว เรียบ': 'calm', 'ม่วงเขียว กรอบเรืองแสง มุมทอง': 'flame'}
+LOOK = tongue.LOOK if tongue.LOOK in LOOKS.values() else 'violet'
+LINED = LOOK != 'violet'        # cards have a line that changes its colour
+LEFT, RIGHT, METAL = (112, 84, 190), (52, 176, 132), (196, 158, 92)     # of that line, and of the corners
+if LINED:
+    BG, CARD, TEXT, DIM = '#0b0d17', '#121a24', '#f2f5f7', '#98a3b3'
+    ACCENT, GREEN, RED, BLUE, GOLD = '#c3a6ff', '#5fe3a1', '#ff7d7d', '#8fd0f5', '#f0c46c'
+    EDGE, SOFT, ON = '#26433f', '#1e2a36', '#6a3fd0'
+    PILL = '#7440dc', '#1c8f7c'
+    WELL, RAISED, MARKED, RIM = '#080c13', '#1a2531', '#22384a', '#33505a'
 
 
 def own_font():
@@ -120,12 +136,98 @@ def round_off(w, r=12, back=None, edge=None, ends=None):
     return w
 
 
-class Card(tk.Frame):
-    """A round box. Its corners do not count as children, so a page can clear or bind what is in it."""
+SIDE = 44       # a card is drawn small and stretched between corners of this size
 
-    def __init__(self, parent, r=15, edge=EDGE, **k):
+
+def frame_masks(w, h, r, glow):
+    """(line, its glow, inside) of a round box as masks"""
+    s = 3
+    line, inside = Image.new('L', (w * s, h * s), 0), Image.new('L', (w * s, h * s), 0)
+    box = s, s, w * s - s - 1, h * s - s - 1
+    ImageDraw.Draw(line).rounded_rectangle(box, r * s, outline=255, width=round(1.4 * s))
+    ImageDraw.Draw(inside).rounded_rectangle(box, r * s, fill=255)
+    line, inside = (m.resize((w, h), Image.LANCZOS) for m in (line, inside))
+    return line, ImageChops.multiply(line.filter(ImageFilter.GaussianBlur(3)), inside) if glow else None, inside
+
+
+def stretch(m, w, h):
+    """A mask of 2 SIDE by 2 SIDE at another size, its corners as they are"""
+    n, out = SIDE, Image.new('L', (w, h), m.getpixel((SIDE, SIDE)))
+    for x, at, wide in ((0, 0, n), (n - 1, n, w - 2 * n), (n, w - n, n)):
+        for y, down, high in ((0, 0, n), (n - 1, n, h - 2 * n), (n, h - n, n)):
+            if (wide, high) != (w - 2 * n, h - 2 * n) and wide > 0 and high > 0:
+                part = m.crop((x, y, x + (1 if at == n else n), y + (1 if down == n else n)))
+                out.paste(part if part.size == (wide, high) else part.resize((wide, high)), (at, down))
+    return out
+
+
+def panel(w, h, r, back, fill, glow, metal):
+    """Picture of a card with a line from violet to green"""
+    small = w <= 2 * SIDE or h <= 2 * SIDE
+    key = ('masks', r, glow) + ((w, h) if small else ())
+    if key not in drawn:
+        drawn[key] = frame_masks(*((w, h) if small else (2 * SIDE, 2 * SIDE)), r, glow)
+    line, shine, inside = drawn[key] if small else (m and stretch(m, w, h) for m in drawn[key])
+    ink = Image.composite(Image.new('RGB', (w, h), RIGHT), Image.new('RGB', (w, h), LEFT), Image.linear_gradient('L').rotate(90).resize((w, h)))
+    im = Image.new('RGB', (w, h), back)
+    im.paste(fill, (0, 0, w, h), inside)
+    if shine:
+        im.paste(ink, (0, 0), shine)
+    im.paste(ink, (0, 0), line)
+    if metal and w > 330 and h > 130:
+        n = 34
+        if 'metal' not in drawn:
+            c = Image.new('L', (n * 4, n * 4), 0)
+            d = ImageDraw.Draw(c)
+            d.line([(2, n * 4), (2, 56), (56, 2), (n * 4, 2)], fill=255, width=6)
+            d.line([(24, 84), (24, 66), (66, 24), (84, 24)], fill=170, width=4)
+            drawn['metal'] = c.resize((n, n), Image.LANCZOS)
+        c = drawn['metal']
+        for x, y, m in ((0, 0, c), (w - n, 0, c.transpose(Image.FLIP_LEFT_RIGHT)), (0, h - n, c.transpose(Image.FLIP_TOP_BOTTOM)), (w - n, h - n, c.transpose(Image.ROTATE_180))):
+            im.paste(METAL, (x, y, x + n, y + n), m)
+    return ImageTk.PhotoImage(im)
+
+
+class Card(tk.Frame):
+    """A round box. Its corners do not count as children, so a page can clear or bind what is in it. main: the one of a page that may stand out"""
+
+    def __init__(self, parent, r=15, edge=EDGE, main=False, **k):
         super().__init__(parent, **{'bg': CARD, 'highlightthickness': 1, 'highlightbackground': edge, 'highlightcolor': edge, **k})
+        self.r, self.main, self.under, self.drawn = r, main, None, None
         round_off(self, r)
+        if LINED:
+            self.under = tk.Label(self, bd=0, padx=0, pady=0, highlightthickness=0, bg=self['bg'])
+            self.under.corner = True
+            self.under.place(x=0, y=0, relwidth=1, relheight=1, bordermode='outside')
+            self.under.bind('<Button-1>', lambda e: self.event_generate('<Button-1>'))
+            self.bind('<Configure>', lambda e: self.paint(), add='+')
+
+    def paint(self):
+        """The line around it; one that is marked with a colour keeps that"""
+        w, h = self.winfo_width(), self.winfo_height()
+        if not self.under or w < 20 or h < 20:
+            return
+        plain = str(self['highlightbackground']) == EDGE
+        key = w, h, self['bg'], plain
+        if key != self.drawn:
+            self.drawn = key
+            if plain:
+                for c in super().winfo_children():
+                    if getattr(c, 'picture', None) and c is not self.under and getattr(c, 'corner', False):
+                        c.place_forget()
+                self.under.picture = panel(w, h, self.r, self.master['bg'], self['bg'], LOOK == 'flame' or self.main, LOOK == 'flame' or self.main)
+                self.under.configure(image=self.under.picture)
+                self.under.place(x=0, y=0, relwidth=1, relheight=1, bordermode='outside')
+                self.under.lower()
+            else:
+                self.under.place_forget()
+                round_off(self, self.r)
+
+    def configure(self, cnf=None, **k):
+        out = super().configure(cnf, **k)
+        if getattr(self, 'under', None) and k:
+            self.paint()
+        return out
 
     def winfo_children(self):
         return [c for c in super().winfo_children() if not getattr(c, 'corner', False)]
@@ -211,7 +313,7 @@ class Button(tk.Label):
         key = w, self.need[1], fill
         if key != self.drawn:
             self.drawn = key
-            self.picture = rounded(w, self.need[1], self.need[1] // 2, fill, self.back, self.edge)
+            self.picture = rounded(w, self.need[1], self.need[1] // 2, fill, self.back, self.edge or (RIM if self.fill == SOFT else None))
             tk.Label.configure(self, image=self.picture, width=self.need[0], height=self.need[1])      # asks for what the text needs, however wide it is drawn
         tk.Label.configure(self, fg=self.ink if self.enabled else DIM)
 
@@ -275,7 +377,7 @@ def help(parent, text, side='left', **pack):
 
     def show(_=None):
         hide()
-        t = b.tip = tk.Label(top, text=text() if callable(text) else text, bg='#22212b', fg=TEXT, font=(FONT, 12), justify='left', wraplength=460, padx=16, pady=12, highlightthickness=1, highlightbackground=ACCENT)
+        t = b.tip = tk.Label(top, text=text() if callable(text) else text, bg=RAISED, fg=TEXT, font=(FONT, 12), justify='left', wraplength=460, padx=16, pady=12, highlightthickness=1, highlightbackground=ACCENT)
         round_off(t, 12, BG)
         t.update_idletasks()
         w, h = t.winfo_reqwidth(), t.winfo_reqheight()
@@ -296,7 +398,7 @@ def settle(w):
     w.update_idletasks()
 
     def every(x):
-        if isinstance(x, Button):
+        if isinstance(x, (Button, Card)):
             x.paint()
         for c in x.winfo_children():
             every(c)

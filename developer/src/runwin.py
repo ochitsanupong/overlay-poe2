@@ -953,7 +953,7 @@ class Log:
         for i, d in enumerate(shown):
             row.columnconfigure(i, weight=1, uniform='d')
             t, on = runs.total(by[d]), d == self.day
-            back = '#34323f' if on else CARD
+            back = theme.MARKED if on else CARD
             c = theme.card(row, padx=14, pady=8, bg=back, highlightbackground=ACCENT if on else EDGE)
             c.grid(row=0, column=i, sticky='nsew', padx=(0 if not i else 4, 0 if i == len(shown) - 1 else 4))
             title = called(d)

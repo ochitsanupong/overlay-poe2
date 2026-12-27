@@ -62,6 +62,9 @@ def icon(name, n, colour, back):
     elif name in ('lock', 'open'):
         d.rounded_rectangle([v * u for v in (3, 7, 13, 14.4)], radius=1.6 * u, fill=colour)
         d.arc([v * u for v in ((5, 1.6, 11, 11) if name == 'lock' else (8.6, 1.6, 14.6, 11))], 180, 360, fill=colour, width=round(1.7 * u))
+    elif name == 'home':
+        line(8.6, 3.2, 4, 7.8, 8.6, 12.4)
+        line(4.4, 7.8, 13.4, 7.8)
     elif name == 'large':
         line(9.4, 2.4, 13.6, 2.4, 13.6, 6.6)
         line(6.6, 13.6, 2.4, 13.6, 2.4, 9.4)

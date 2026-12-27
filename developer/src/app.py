@@ -3,6 +3,7 @@
 No login, no account data, no game memory or files, no clicks or keys sent to the game.
 """
 import pathlib
+import re
 import sys
 
 import tongue
@@ -24,6 +25,7 @@ from tkinter import messagebox, ttk
 
 import board
 import buildwin
+import craft
 import craftwin
 import deaths
 import dashwin
@@ -34,11 +36,14 @@ import lang
 import logo
 import mapper
 import overlay
+import panel
 import pipwin
 import playwin
 import predictwin
 import prices
+import rolls
 import runwin
+import sell
 import soft
 import taskbar
 import theme
@@ -113,7 +118,8 @@ class App:
         threading.Thread(target=update.clean, daemon=True).start()
         if update.UPDATED:      # also after an update from v1.1.0, which installs without showing the notes
             threading.Thread(target=self.read_notes, daemon=True).start()
-        self.overlay.craft = self.open_craft
+        self.overlay.craft, self.overlay.web, self.overlay.copied = self.open_craft, self.check, self.card
+        self.overlay.on_sell = self.show_sell
         self.watch = deaths.Watch(self.building.falls.store, self.where, self.died)
         self.overlay.on_frame = self.see_frame
         self.overlay.note = self.farming.rounds.stamp
@@ -132,6 +138,11 @@ class App:
         except Exception as e:      # the prices on the screen do not depend on it
             print('death not read:', repr(e))
 
+    def hero(self):
+        """(numbers, name, what the last deaths were from) of the player's build, for the maps that suit it"""
+        v = next((v for v in self.building.store.all if not v.get('guide')), None)
+        return v['stats'] if v else {}, v['name'] if v else '', [deaths.main(d) for d in self.building.falls.store.all[:10]]
+
     def where(self):
         """What is kept with a death: the map, the farm, and the numbers of the build of that time."""
         j, r = self.board.journal, self.farming.rounds
@@ -145,22 +156,161 @@ class App:
         if self.showing == 'build' and self.building.falling:
             self.building.show()
 
-    def open_craft(self):
-        """Reads the item in the clipboard into the crafting part."""
-        if self.root.state() == 'iconic':
-            self.root.deiconify()
+    copy = ''       # text of the last item that was copied in the game
+
+    def taken(self):
+        """The text of the item in the clipboard, or of the last one: other programs put the old clipboard back. '' without any"""
         try:
             text = self.root.clipboard_get()
         except tk.TclError:
             text = ''
+        if rolls.is_item(text):
+            self.copy = text
+        return self.copy
+
+    def nothing(self):
+        self.overlay.say([[('ยังไม่ได้ก๊อปไอเทม', theme.GOLD, True)], [('ชี้ที่ของในเกม แล้วกด Ctrl+Alt+C ก่อน', TEXT, False)]], 2.5)
+
+    def open_craft(self):
+        """Puts the item that was copied into the crafting part."""
+        text = self.taken()
+        if not text and overlay.game_rect():
+            return self.nothing()
+        if self.root.state() == 'iconic':
+            self.root.deiconify()
         if mapper.is_waystone(text):
             found, _ = mapper.learn(text)       # how the game writes the properties, for the search texts
             if found:
                 save_settings(**{LABELS[lang.GAME]: {**settings().get(LABELS[lang.GAME], {}), **found}})
             self.board.say('note', 'จำข้อความจากศิลานำทางแล้ว: ' + ', '.join(mapper.PROPS[p][0] for p in found) if found else 'อ่านศิลานำทางไม่ได้')
             return
+        if self.unique(text):
+            return self.check()
         self.page('craft')
-        self.crafting.open()
+        self.crafting.open(text)
+
+    def unique(self, text):
+        rd = self.overlay.reader
+        return rolls.read(text, {k for k, v in rd.items.items() if v.get('unique')} if rd else ())
+
+    def item(self, text):
+        """(rolls.Unique or None, craft.Item or None, why there is neither)"""
+        u = self.unique(text)
+        if u:
+            return u, None, ''
+        try:
+            i = craft.parse(text, self.crafting.data)
+            return None, i if i.mods else None, 'ของชิ้นนี้ไม่มีม็อดให้เทียบ'
+        except craft.Problem as e:
+            try:
+                prices.save(prices.DIR / 'last-item.txt', text.encode())     # to see why
+            except OSError:
+                pass
+            return None, None, str(e)
+
+    def card(self):
+        """Something was copied in the game: what is good about it, over the game"""
+        if settings().get('cards', True) is False:
+            return
+        self.root.after(60, self.show_card)      # the game may still be writing
+
+    def show_card(self):
+        old, self.copy = self.copy, ''
+        text = self.taken()
+        self.copy = text or old
+        if not text:
+            return
+        u, i, _ = self.item(text)
+        if u or i:
+            self.show_item(self.face(u, i, False), (0x11, 0x12))        # while Ctrl or Alt is held
+
+    # ---- cards over the game that can be moved
+
+    def screen(self):
+        """The game's part of the screen, or the first screen"""
+        return overlay.game_area() or next((m[:4] for m in monitors() if m[4]), (0, 0, 1920, 1080))
+
+    def show_item(self, lines, held=()):
+        x, y, w, h = self.screen()
+        self.cards['item'].show(repr(lines), panel.lines(lines), lambda a, b: (x + (w - a) / 2, y + h * .04), h / 1440, held)
+
+    def show_sell(self, advice, rect):
+        """What to ask for an item, above the window of the game where its price is set"""
+        p = self.cards['sell']
+        if not advice:
+            return p.hide()
+        what, (left, top), k = advice
+        x, y = rect[0] + left + sell.UNDER[0] * k, rect[1] + top - 10 * k
+        p.show(what, self.sell_face(what), lambda a, b: (x - a / 2, max(rect[1], y - b)), k)
+
+    def sell_face(self, what):
+        rd = self.overlay.reader
+        icon = rd.items.get(what[0], {}).get('icon') if rd else None
+
+        def draw(c, k):
+            w, h = sell.size(what, k)
+            sell.card(c, w / 2, 0, k, what, icon)
+            return w, h
+        return draw
+
+    def card_off(self, flag, save, name):
+        flag.set(False)
+        save()
+        self.overlay.tell(name, False)
+        self.arranged()
+
+    def arrange(self):
+        """Examples of the cards stay up until the player says done, to put them in their places."""
+        on = not any(p.pinned for p in self.cards.values())
+        x, y, w, h = self.screen()
+        rd, k = self.overlay.reader, h / 1440
+        if on:
+            what = sell.advice('Irradiated Tablet', {'chaos': 3, 'about': True, 'kinds': {'Magic': [3, 12, 9000]}}, 'Magic', rd.divine if rd else 25, rd.exalted if rd else .07, 'Irradiated Tablet')
+            self.cards['sell'].pin(True, self.sell_face(what), lambda a, b: (x + (w - a) / 2, y + h * .22), k)
+            lines = [[('Hyrri\'s Ire', TEXT, True), (f'   โรล {90}%', theme.GREEN, True)], [('100%   ', theme.GREEN, True), ('Dexterity +40', '#d9d3e6', False)], [('ตัวอย่าง การ์ดตอนกด Ctrl+Alt+C', theme.DIM, False)]]
+            self.cards['item'].pin(True, panel.lines(lines), lambda a, b: (x + (w - a) / 2, y + h * .04), k)
+        else:
+            for p in self.cards.values():
+                p.pin(False)
+        self.arranged()
+
+    def arranged(self):
+        on = any(p.pinned for p in self.cards.values())
+        put(self.arranging, text='เสร็จแล้ว' if on else 'จัดตำแหน่งการ์ดในเกม', bg=GOLD if on else SOFT, fg=BG if on else TEXT)
+
+    def check(self):
+        """Offers like the item that was copied, on the trade site"""
+        text = self.taken()
+        if not text:
+            return self.nothing()
+        u, i, why = self.item(text)
+        if not u and not i:
+            return self.overlay.say([[('เช็คราคาไม่ได้', theme.GOLD, True)], [(why, TEXT, False)]], 3)
+        league = (self.farming.data or {}).get('league') or 'Conquerors of Wraeclast'
+        keys = [hotkeys.parse(self.overlay.keys.text[k]) for k in ('web', 'craft')]
+        self.show_item(self.face(u, i, True), [k[1] for k in keys if k] or (0x11,))
+        webbrowser.open(u.link(league) if u else rolls.similar(i, league))
+
+    def face(self, u, i, opened):
+        """The lines of the card, for panel.lines()"""
+        plain, keys = '#d9d3e6', self.overlay.keys.text
+        way = 'เปิดเว็บเทรดของใกล้กันให้แล้ว' if opened else f'กด {keys["web"]} หาของใกล้กันในเว็บเทรด' if keys['web'] else ''
+        if i:
+            ink = lambda n: theme.DIM if not n else theme.GREEN if n <= 2 else theme.GOLD if n <= 4 else theme.DIM
+            top = sum(1 for m in i.mods if m.tier and m.tier <= 2)
+            lines = [[(i.name or i.base, TEXT, True), (f'   ม็อดชั้นสูง {top} อัน' if top else '   ไม่มีม็อดชั้นสูง', theme.GREEN if top > 2 else theme.GOLD if top else theme.DIM, True)]]
+            lines += [[(f'T{m.tier}   ' if m.tier else '–   ', ink(m.tier), True), (runwin.cut(re.sub(r'\([^)]*\)', '', m.text).replace('\n', ' / '), 60), plain, False)] for m in i.mods]
+            return lines + ([[(way + (f' · {keys["craft"]} หน้าคราฟต์' if keys['craft'] and not opened else ''), theme.DIM, False)]] if way else [])
+        rd, part = self.overlay.reader, u.part
+        it = rd and rd.items.get(u.name)
+        ink = lambda p: theme.DIM if p is None else theme.GREEN if p >= rolls.HIGH else theme.GOLD if p >= rolls.MIDDLE else theme.RED
+        lines = [[(u.name or u.base, TEXT, True)] + ([(f'   โรล {part:.0f}%', ink(part), True)] if part is not None else [])]
+        lines += [[(f'{r.part:.0f}%   ', ink(r.part), True), (runwin.cut(r.line, 60), plain, False)] for r in u.rolls if r.part is not None]
+        if it:
+            lines.append([('แบบทั่วไปราว ', theme.DIM, False), (self.price_of(it['chaos']), theme.GOLD, True)])
+        lines.append([('โรลสูง ขายได้แพงกว่าราคาทั่วไป' if part >= rolls.HIGH else 'โรลกลางๆ เช็คราคาก่อนขาย' if part >= rolls.MIDDLE else 'โรลต่ำ ใกล้ราคาทั่วไป', TEXT, False)] if part is not None else
+                     [('ไม่มีช่วงโรลในข้อความ ให้กด Ctrl+Alt+C แทน Ctrl+C', TEXT, False)])
+        return lines + ([[(way, theme.DIM, False)]] if way else [])
 
     def all_prices(self):
         try:
@@ -240,6 +390,7 @@ class App:
         self.logging = runwin.Log(self.pages['log'], self.farming.rounds)
         self.logging.on_open = lambda: self.page('log')
         self.building = buildwin.Page(self.pages['build'], settings, save_settings)
+        self.farming.hero = self.hero
         self.guessing = predictwin.Page(self.pages['predict'], self.price_of, self.crafting.data.names, settings, save_settings, self.crafting.art, self.crafting.data.art)
         self.crafting.others += [lambda: self.states.clear(), self.farming.fill, lambda: self.showing == 'predict' and self.guessing.show()]     # pictures came
         self.dash = dashwin.Dash(self.pages['home'], self.farming.rounds, self.logging, self.begin, self.open_day)
@@ -248,6 +399,8 @@ class App:
         self.board = board.Board(r, right, self.price_of, self.crafting.data.names, settings, save_settings, self.farming.got)
         self.board.rounds, self.farming.rounds.board = self.farming.rounds, self.board
         self.play = playwin.Play(r, self.farming.rounds, self.board)
+        self.cards = {'sell': panel.Panel(r, 'sell', settings, save_settings, monitors, lambda: self.card_off(self.parts['sell'], self.pick_parts, 'แนะนำราคาตอนตั้งขาย')),
+                      'item': panel.Panel(r, 'item', settings, save_settings, monitors, lambda: self.card_off(self.flags['cards'], self.pick_options, 'การ์ดบอกโรล'))}
         self.pip = pipwin.Pip(r, self.farming.rounds, settings, save_settings, monitors)
         self.play.pip, self.pip.whole = self.pip.turn_on, self.play.turn_on
         self.farming.rounds.pip = self.pip.turn_on
@@ -400,12 +553,17 @@ class App:
         self.high.pack(fill='x', pady=(2, 4))
         self.high.bind('<<ComboboxSelected>>', self.pick_options)
         self.flags = {}
-        for k, name in (('stack', 'คิดราคาทั้งกอง'), ('sums', 'แสดงยอดรวมกระเป๋าและแท็บ Stash'), ('sound', 'เสียงเตือนของแพงใน Ritual'), ('coins', 'ราคาในเกมใช้รูปเหรียญแทน c d ex')):
+        for k, name in (('stack', 'คิดราคาทั้งกอง'), ('sums', 'แสดงยอดรวมกระเป๋าและแท็บ Stash'), ('sound', 'เสียงเตือนของแพงใน Ritual'), ('coins', 'ราคาในเกมใช้รูปเหรียญแทน c d ex'), ('cards', 'ก๊อปไอเทม (Ctrl+Alt+C) ค้างไว้ เพื่อดูการ์ดบอกโรลในเกม')):
             v = self.flags[k] = tk.BooleanVar(value=settings().get(k, k != 'coins') is not False)
             theme.check(r, name, v, self.pick_options).pack(fill='x')
         v = self.soft = tk.BooleanVar(value=settings().get('soft', True) is not False)
         theme.check(r, 'ภาพเคลื่อนไหว: โลโก้ตอนเปิด และตอนเปลี่ยนหน้า', v, self.pick_soft).pack(fill='x')
         self.pick_soft(save=False)
+        w = tk.Frame(r, bg=BG)
+        w.pack(fill='x', pady=(10, 0))
+        self.arranging = theme.Button(w, text='จัดตำแหน่งการ์ดในเกม', command=self.arrange, size=12, pady=6, padx=16, bg=SOFT, fg=TEXT)
+        self.arranging.pack(side='left')
+        theme.help(w, 'การ์ดแนะนำราคาตอนขาย และการ์ดบอกโรล (Ctrl+Alt+C)\nลากไปวางตรงไหนก็ได้ ชี้ที่การ์ดจะมีปุ่มปรับความเข้ม ขนาด ล็อก และปิด\nหมุนลูกกลิ้งบนการ์ด = ปรับความเข้ม', padx=8)
         r = other
         self.text(r, 12, ACCENT, True, value='ภาษาและจอ')
         box = theme.card(r, padx=12, pady=8)
@@ -414,7 +572,7 @@ class App:
         now = settings()
         screens = {'อัตโนมัติ': None, **{f'จอ {i}: {w} × {h}' + (' (หลัก)' if first else ''): i for i, (_, _, w, h, first) in enumerate(monitors(), 1)}}
         self.start_with = {}
-        for i, (key, name, options, saved) in enumerate((('ui', 'ภาษาโปรแกรม', tongue.CHOICES, now.get('ui', tongue.UI)), ('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)))):
+        for i, (key, name, options, saved) in enumerate((('ui', 'ภาษาโปรแกรม', tongue.CHOICES, now.get('ui', tongue.UI)), ('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)), ('look', 'ธีม', theme.LOOKS, now.get('look', 'violet')))):
             tk.Label(box, text=name, bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=i, column=0, sticky='w', padx=(0, 12), pady=3)
             b = theme.Combobox(box, state='readonly', values=list(options), font=(theme.FONT, 10), width=26)
             b.set(next((n for n, v in options.items() if v == saved), 'อัตโนมัติ'))
@@ -422,7 +580,7 @@ class App:
             b.bind('<<ComboboxSelected>>', lambda _, key=key, b=b, options=options: self.pick_start(key, options[b.get()], b))
             self.start_with[key] = saved
         self.playing = tk.Label(box, bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left')
-        self.playing.grid(row=4, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        self.playing.grid(row=5, column=0, columnspan=2, sticky='w', pady=(4, 0))
         self.anew = theme.Button(box, text='เปิดใหม่เพื่อใช้ค่าที่เลือก', command=self.restart, size=11, bg=GOLD, fg=BG)
         self.text(r, 12, ACCENT, True, value='ปุ่มลัด')
         box = theme.card(r, padx=12, pady=8)
@@ -528,8 +686,8 @@ class App:
         box.selection_clear()
         save_settings(**{key: value})
         now = settings()
-        if any(now.get(k, {'size': 1, 'ui': tongue.UI}.get(k)) != v for k, v in self.start_with.items()):
-            self.anew.grid(row=5, column=0, columnspan=2, sticky='ew', pady=(8, 0))
+        if any(now.get(k, {'size': 1, 'ui': tongue.UI, 'look': 'violet'}.get(k)) != v for k, v in self.start_with.items()):
+            self.anew.grid(row=6, column=0, columnspan=2, sticky='ew', pady=(8, 0))
         else:
             self.anew.grid_forget()
 

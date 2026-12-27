@@ -17,7 +17,7 @@ def unused(least=FULL):
     return {'id': USES, 'value': {'min': least}}
 
 
-def search(league, type=None, name=None, maps=None, rarity=None, corrupted=None, groups=None, identified=None):
+def search(league, type=None, name=None, maps=None, rarity=None, corrupted=None, groups=None, identified=None, category=None):
     """groups: of modifiers, as the site writes them; cheapest first, only what can be bought at once"""
     query = {'status': {'option': 'securable'}, 'stats': groups or [{'type': 'and', 'filters': []}]}
     if type:
@@ -27,8 +27,9 @@ def search(league, type=None, name=None, maps=None, rarity=None, corrupted=None,
     filters = {}
     if maps:
         filters['map_filters'] = {'filters': {k: {'min': v} for k, v in maps.items()}}
-    if rarity:
-        filters['type_filters'] = {'filters': {'rarity': {'option': rarity}}}
+    kind = {k: {'option': v} for k, v in (('rarity', rarity), ('category', category)) if v}
+    if kind:
+        filters['type_filters'] = {'filters': kind}
     misc = {k: {'option': str(v).lower()} for k, v in (('corrupted', corrupted), ('identified', identified)) if v is not None}
     if misc:
         filters['misc_filters'] = {'filters': misc}

@@ -119,6 +119,11 @@ INKS = {'Normal': '#e9e5dc', 'Magic': '#a5b0ff', 'Rare': '#f0e27a', '': '#ffc857
 BACKS = {'Normal': '#2b2a33', 'Magic': '#22264a', 'Rare': '#3a3414', '': '#3a2f14'}
 
 
+def size(what, k):
+    """(w, h) of the card"""
+    return round(WIDE * k), round((TOP + MIDDLE + LOW * ((what[4] is not None) + bool(what[6]))) * k)
+
+
 def card(canvas, x, y, k, what, icon):
     """Draws it with its middle at x and its top at y. Gives back the canvas items; the picture hangs on the canvas for as long as it is the last one."""
     from PIL import Image, ImageDraw, ImageTk

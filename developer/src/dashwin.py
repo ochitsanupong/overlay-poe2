@@ -73,7 +73,7 @@ class Dash:
             row.columnconfigure(0, weight=1)
             for i, what in enumerate((left, right)):
                 if what:
-                    c = theme.card(row, padx=14, pady=8)
+                    c = theme.card(row, padx=14, pady=8, main=what[0] == self.chart)
                     c.grid(row=0, column=i, sticky='nsew', padx=(8 if i else 0, 0))
                     if i:
                         row.columnconfigure(1, minsize=440)
