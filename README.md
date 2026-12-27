@@ -99,7 +99,7 @@ The program is built to follow the [third-party rules of Grinding Gear Games](ht
 - **Log file:** the game's `Client.txt` is read for zones, map time, deaths and levels. Chat is not looked at. It stays on your computer
 - **Never:** reads game memory, changes game files, presses keys or clicks for you, or fetches data from the trade site (it only opens links in your browser)
 
-GGG does not approve any tool, so nobody can promise there is no risk. Versions before 2026.12.27.32 read the screen continuously, which the rules do not allow: please update.
+GGG does not approve any tool, so nobody can promise there is no risk.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
