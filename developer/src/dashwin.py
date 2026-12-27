@@ -100,7 +100,7 @@ class Dash:
         cells = [('กำไรวันนี้', x.signed(t.net) if n else '–', ink(t.net) if n else DIM, f'เฉลี่ยวันก่อนๆ {x.signed(sum(before) / len(before))}' if before else f'ได้ {x.money(t.gain)} · ทุน {x.money(t.cost)}' if n else 'ยังไม่ได้วิ่ง'),
                  ('แมพวันนี้', str(n), TEXT, f'อยู่ในแมพ {clock(t.d["time"])}' if n else 'เข้าแมพแล้วจะนับเอง'),
                  ('กำไรต่อชั่วโมง', x.signed(t.net / hours) if hours > 1 / 12 else '–', ink(t.net) if hours > 1 / 12 else DIM, f'ทอง {runwin.gold(t.d["gold"])}' if n else 'ของวันนี้'),
-                 ('มูลค่าคลัง', x.money(w.total(worth)) if w and w.d['tabs'] else '–', GOLD, f'วันนี้ {x.signed(moved)}' if moved is not None else 'เปิดแท็บพิเศษใน Stash เพื่อจด'),
+                 ('มูลค่าคลัง', x.money(w.total(worth)) if w and w.d['tabs'] else '–', GOLD, f'วันนี้ {x.signed(moved)}' if moved is not None else 'เปิดแท็บใน Stash แล้วกดปุ่มอ่าน'),
                  ('1 Divine', f'{rates["divine"]:.4g}c', TEXT, f'{rates["divine"] / rates["exalted"]:.0f} Exalted' if rates['exalted'] else '')]
         row = tk.Frame(parent, bg=BG)
         row.pack(fill='x')

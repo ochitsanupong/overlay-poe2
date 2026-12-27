@@ -1,6 +1,6 @@
 """Price labels over the Ritual Favours window, the Expedition rune book, the special stash tabs and the Currency Exchange list in Path of Exile 2. Run: python src/app.py
 
-Only looks at screen pixels: no game memory, no game files, no clicks or keys sent to the game.
+Looks at the screen once for each key press of the player, never by itself: no game memory, no game files, no clicks or keys sent to the game.
 """
 import copy
 import ctypes
@@ -28,10 +28,17 @@ import stash
 import theme
 
 TITLE = 'Path of Exile 2'
-TICK, QUICK, CALM = 400, 250, 600  # CALM: while nothing is shown and things are only recorded; ms between looks at the screen, and while labels show or the bag is open
+# GGG's policy for tools: "Reading from the screen or clipboard may only be performed once per manual key press." So nothing here reads by
+# itself: a key of the player asks for ONE grab, see Overlay.ask() and look(). Never grab the screen from a timer.
+WATCH = .4                  # s between looks at which window is in front; not at the screen
+OPENS = .5                  # s that the bag of the game takes to open after its key
+STAYS = 60                  # s that prices stay without a new key press
+WALK, WALKS = (0x57, 0x41, 0x53, 0x44), .35     # W A S D, held for so long: windows beside the bag close
 # the bag (inventory window), px at 1080 from the RIGHT edge of the game picture: statue at its top (bag.png), first cell, size
 BAG_TOP, BAG_X, BAG_Y, BAG_CELLS = (390, 8), 648.3, 591.6, (12, 5)
-HIGH = '#c44dff'                    # frame of an expensive item
+HIGH = '#6f3a8c'                    # frame of an expensive item below one Divine Orb
+RARE, GOLDEN = '#9c2f3a', '#8a7234'   # frame from one Divine Orb, and inside it for the great ones; all faint, the player wants them quiet
+GREAT = 10                          # Divine Orbs: Mageblood, Headhunter and the like
 KEY = '#010203'                     # this colour is see-through
 COIN = {'d': 'Divine Orb', 'c': 'Chaos Orb', 'ex': 'Exalted Orb'}      # what the end of a price stands for
 PALE, FAINT, SHADE = '#e9e5dc', '#aaa69d', '#0b0b0d'     # numbers over items: from 1 chaos, below; around them
@@ -352,7 +359,15 @@ class Reader:
         return [(x, y, *self.label(hit), 'middle') for hit, x, y in (market or self.market).read(img)]
 
     def expensive(self, found):
-        return [f for f in found if self.high and f[1] * (f[2] or 1 if self.stack else 1) >= self.high]
+        return [f for f in found if self.high and self.worth(f) >= self.high]
+
+    def worth(self, f):
+        return f[1] * (f[2] or 1 if self.stack else 1)
+
+    def rank(self, f):
+        """Of an expensive item: 0, 1 from one Divine Orb, 2 for the great ones."""
+        divines = self.worth(f) / self.divine
+        return (divines >= 1) + (divines >= GREAT)
 
     def sum_label(self, found, x, y):
         chaos, sure = total(found)
@@ -541,7 +556,9 @@ class Overlay:
     on_gold = on_ritual = staticmethod(lambda *a: None)     # called with the gold, and with Reader.offers of the open Favours window
 
     def __init__(self, root):
-        self.reader, self.on, self.shown, self.next = None, True, None, 0
+        self.reader, self.on, self.shown = None, True, None
+        self.next, self.due, self.till, self.walks, self.far = 0, None, 0, None, False   # due: when the one look that a key asked for is made; till: when prices go; far: they are not only in the bag
+        self.copies, self.armed = True, 0       # Ctrl+C is held; when it was pressed, 0 after its one read
         self.status, self.count, self.bag_open = 'nogame', 0, False
         self.least = 0                  # see Reader.hide_below()
         self.stack, self.sums, self.high, self.sound = True, True, 'divine', True     # see Reader.options(); totals; a sound for expensive items in Favours
@@ -571,20 +588,34 @@ class Overlay:
 
     def toggle(self):
         self.on = not self.on
-        self.next = 0
+        self.clear()
+
+    def ask(self, wait=0):
+        """A key was pressed: one look at the screen."""
+        self.due = time.monotonic() + wait
+
+    def clear(self):
+        """Takes the prices away, without a look."""
+        self.due, self.next, self.bag_open, self.far = None, 0, False, False
+        self.on_sell(None, None)
+        self.draw(None, [])
+        if self.status in ('show', 'wait'):
+            self.status, self.count = 'wait', 0
 
     def hush(self, quiet):
         """Shows nothing over the game any more, or again. The window goes away as a whole: even an empty one over a game costs it time."""
-        self.quiet, self.next = quiet, 0
-        if quiet:
-            self.on_sell(None, None)
-            self.draw(None, [])
+        self.quiet = quiet
+        self.clear()
         if quiet != self.hidden:
             self.hidden = quiet
             user32.ShowWindow(wintypes.HWND(self.window), 0 if quiet else 4)       # 4: without taking the focus from the game
 
     def act(self, action):
-        if action == 'on':
+        if action == 'scan':
+            self.ask()
+        elif action == 'bag':
+            self.ask(OPENS)
+        elif action == 'on':
             self.toggle()
             self.tell('โปรแกรมช่วยเล่น', self.on)
         elif action == 'quiet':
@@ -645,28 +676,51 @@ class Overlay:
         for action in self.keys.pressed(down):
             if in_front(self.title):
                 self.act(action)
+        now = time.monotonic()
+        # the clipboard: only right after the player's own Ctrl+C, once for each
+        copies = down(0x11) and down(0x43)
+        if copies and not self.copies:
+            self.armed = now
+        self.copies = copies
         clip = user32.GetClipboardSequenceNumber()
         if clip != self.clip:
             self.clip = clip
-            if self.copied and in_front():
+            if self.copied and self.armed and now - self.armed < 1 and in_front():
+                self.armed = 0
                 self.copied()
-        if time.monotonic() >= self.next:
+        if self.shown or self.far:
+            self.walks = (self.walks or now) if any(map(down, WALK)) else None
+            if down(hotkeys.ESCAPE) or now > self.till or self.far and self.walks and now - self.walks > WALKS:
+                self.clear()
+        if self.due and now >= self.due:
+            self.due = None
             try:
-                self.tick()
+                self.look()
             except Exception as e:    # screen grab fails while the PC is locked or switching display mode
                 print('screen grab failed:', e)
+                self.clear()
                 self.status = 'error'
-                self.draw(None, [])
-            self.next = time.monotonic() + (CALM if self.quiet else QUICK if self.status == 'show' or self.bag_open else TICK) / 1000
+        elif now >= self.next:
+            self.next = now + WATCH
+            self.place()
         self.root.after(40, self.loop)
 
-    def tick(self):
-        self.bag_open = False
+    def place(self):
+        """Where the game is, or None when nothing can be shown now. Asks Windows, does not look at the screen."""
         rect = game_rect() if self.on and self.reader else None
+        if rect:
+            if self.status in ('off', 'back', 'nogame') or (self.status == 'quiet') != self.quiet:
+                self.status = 'quiet' if self.quiet else 'wait'
+            return rect
+        self.clear()
+        self.status = 'off' if not self.on else 'back' if user32.FindWindowW(None, TITLE) else 'nogame'
+
+    def look(self):
+        """The one look for a key press. What it gives is told twice to those that keep records: they take nothing in that was not the same two times."""
+        self.bag_open, self.far = False, False
+        rect = self.place()
         if not rect:
-            self.on_sell(None, None)
-            self.status = 'off' if not self.on else 'back' if user32.FindWindowW(None, TITLE) else 'nogame'
-            return self.draw(None, [])
+            return
         x, y, w, h = rect
         if self.reader.h != h:
             self.reader.resize(h)
@@ -688,15 +742,18 @@ class Overlay:
             part = cv2.cvtColor(part, cv2.COLOR_RGB2BGR) if part.size else np.zeros((0, 0, 3), np.uint8)
             high, wide = b[3] - b[1] - part.shape[0], b[2] - b[0] - part.shape[1]     # past the edge of the window: black
             return cv2.copyMakeBorder(part, 0, high, 0, wide, cv2.BORDER_CONSTANT) if part.size and (high or wide) else part if part.size else np.zeros((b[3] - b[1], b[2] - b[0], 3), np.uint8)
-        # one grab for everything: Pillow copies the whole screen each time, however small the part
+        # the only grab of the screen in the program, and one for everything
         frame = np.asarray(ImageGrab.grab((x, y, x + w, y + h), all_screens=True))
+        self.on_frame(frame)
         self.on_frame(frame)
         frames, extra = [], []      # boxes of expensive items; totals
         for o, b, read in grabs:
             labels = [(lx + o, *rest) for lx, *rest in read(look(o, b))]
             if read == rd.favours and rd.looking:
-                self.on_ritual(list(rd.offers), frozenset(rd.final))
+                for _ in range(2):
+                    self.on_ritual(list(rd.offers), frozenset(rd.final))
             if labels:
+                self.far = True
                 if any(m.box() == b for m in rd.markets) and b != rd.stash_box(self.parts):
                     self.on_market()
                 if read == rd.favours:
@@ -718,10 +775,11 @@ class Overlay:
             self.bag_open = rd.bag.find(look(w - left, top))
             if self.bag_open:
                 labels = labels + [(lx + w - left, *rest) for lx, *rest in rd.bag.prices(look(w - left, cells))]
-                self.on_bag(list(rd.bag.details), rd.bag.blocked)
                 gold = rd.bag.gold(look(w - left, rd.bag.gold_box()))
-                if gold is not None:
-                    self.on_gold(gold)
+                for _ in range(2):
+                    self.on_bag(list(rd.bag.details), rd.bag.blocked)
+                    if gold is not None:
+                        self.on_gold(gold)
                 found = [(n, p, q, (fx + w - left, *rest)) for n, p, q, (fx, *rest) in rd.bag.frames()]
                 frames += rd.bag.expensive(found)
                 gx, gy = w - left - BAG_X * rd.k + rd.bag.at[0], BAG_Y * rd.k + rd.bag.at[1]
@@ -731,20 +789,20 @@ class Overlay:
                 if self.sums and found:
                     extra.append(rd.sum_label(found, gx, gy - 3 * rd.k))
         if self.parts.get('sell', True) and not self.quiet:
+            self.sell.wait = 0
             advice = self.guide(frame)
-            self.gone = 0 if advice else self.gone + 1
-            if advice or self.gone > 1:     # not found once only is a misread
-                self.on_sell(*(advice or (None,)), rect)
+            self.far = self.far or bool(advice)
+            self.on_sell(*(advice or (None,)), rect)
         else:
             self.on_sell(None, rect)
         labels = [t for t in labels if t[2]]
         if self.quiet:
             self.status, self.count = 'quiet', 0
             return
-        self.status, self.count = 'show' if labels or extra else 'wait', len(labels)
-        self.draw((x, y), labels + extra, [f[3] for f in frames])
+        self.status, self.count, self.till = 'show' if labels or extra else 'wait', len(labels), time.monotonic() + STAYS
+        self.missed = True      # this look counts, there is no next one to wait for
+        self.draw((x, y), labels + extra, [(*f[3], rd.rank(f)) for f in frames])
 
-    gone = 0
     on_sell = staticmethod(lambda what, rect: None)     # called with what guide() gives, or None
 
     def guide(self, frame):
@@ -793,10 +851,13 @@ class Overlay:
             if key in self.items:
                 continue
             if key[0] == 'frame':
-                x, y, w, h = key[1:]
-                wide = max(1, round(self.reader.cell * .03))
-                self.items[key] = self.canvas.create_polygon(rounded(x + wide, y + wide, x + w - wide, y + h - wide, w * .12), smooth=True, fill='', outline=HIGH, width=wide),
-                self.canvas.tag_lower(self.items[key][0])
+                x, y, w, h, rank = key[1:]
+                c = self.reader.cell
+                wide = max(1, round(c * .03))
+                rim = [(wide, wide, HIGH)] if not rank else [(wide, wide, RARE)] + [(wide * 2.5, max(1, wide / 2), GOLDEN)] * (rank > 1)
+                self.items[key] = tuple(self.canvas.create_polygon(rounded(x + a, y + a, x + w - a, y + h - a, c * .12), smooth=True, fill='', outline=colour, width=b) for a, b, colour in rim)
+                for n in reversed(self.items[key]):
+                    self.canvas.tag_lower(n)
             else:
                 x, y, text, colour, anchor = key[1:]
                 if anchor in ('item', 'middle'):

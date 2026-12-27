@@ -5,7 +5,7 @@ import tkinter as tk
 import tkinter.font
 from tkinter import ttk
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageGrab, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageTk
 
 import tongue
 
@@ -354,11 +354,12 @@ def shade(root):
     root.update_idletasks()
     w = tk.Label(root, bg=BG, bd=0, anchor='nw')
     try:
-        x, y = root.winfo_rootx(), root.winfo_rooty()
-        im = ImageGrab.grab((x, y, x + root.winfo_width(), y + root.winfo_height()), all_screens=True).convert('RGB')
+        import soft     # the window's own picture, not the screen's
+        got = soft.Win().snap(root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height(), window=int(root.wm_frame(), 16))
+        im = Image.fromarray(got[:, :, [2, 1, 0]])
         w.im = ImageTk.PhotoImage(im.point([v * 3 // 10 for v in range(256)] * 3))
         w.configure(image=w.im)
-    except (OSError, ValueError, MemoryError):      # then it is just dark
+    except (AttributeError, OSError, ValueError, TypeError, MemoryError):      # then it is just dark
         pass
     w.place(x=0, y=0, relwidth=1, relheight=1)
     w.lift()

@@ -20,7 +20,7 @@ class Win:
     def __init__(self):
         u, g = self.u, self.g = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
         self.dwm = ctypes.WinDLL('dwmapi')
-        for f in (u.GetDC, u.GetWindowDC, u.CreateWindowExW, u.GetWindow, g.CreateCompatibleDC, g.CreateDIBSection, g.SelectObject):
+        for f in (u.GetWindowDC, u.CreateWindowExW, u.GetWindow, g.CreateCompatibleDC, g.CreateDIBSection, g.SelectObject):
             f.restype = P
 
     def picture(self, w, h):
@@ -34,13 +34,12 @@ class Win:
         self.g.SelectObject(dc, bmp)
         return dc, bmp, np.frombuffer((ctypes.c_ubyte * (w * h * 4)).from_address(at.value), np.uint8).reshape(h, w, 4)
 
-    def snap(self, x, y, w, h, window=None):
-        """How a part of the screen looks; or of a window, also where another one lies over it"""
-        if window:
-            r = (ctypes.c_long * 4)()
-            self.u.GetWindowRect(P(window), r)
-            x, y = x - r[0], y - r[1]
-        src = P(self.u.GetWindowDC(P(window)) if window else self.u.GetDC(None))
+    def snap(self, x, y, w, h, window):
+        """How a part of this program's own window looks, also where another one lies over it. Never of the screen: GGG allows one look at that for a key press."""
+        r = (ctypes.c_long * 4)()
+        self.u.GetWindowRect(P(window), r)
+        x, y = x - r[0], y - r[1]
+        src = P(self.u.GetWindowDC(P(window)))
         dc, bmp, pixels = self.picture(w, h)
         try:
             self.g.BitBlt(dc, 0, 0, w, h, src, x, y, 0x00CC0020)
@@ -49,7 +48,7 @@ class Win:
         finally:
             self.g.DeleteDC(dc)
             self.g.DeleteObject(bmp)
-            self.u.ReleaseDC(P(window) if window else None, src)
+            self.u.ReleaseDC(P(window), src)
         out[:, :, 3] = 255
         return out
 
@@ -180,9 +179,10 @@ class Fader:
                 self.win = Win()
                 self.curtain = Curtain(self.win)
             rect = self.place(area)
-            old = self.win.snap(*rect)
-            if not self.true:       # is the window's own picture the one on the screen? Then it can be taken from under the curtain
-                self.true = float(np.mean(cv2.absdiff(old, self.win.snap(*rect, window=int(self.root.wm_frame(), 16))))) < 2
+            old = self.win.snap(*rect, window=int(self.root.wm_frame(), 16))
+            self.true = bool(old[:, :, :3].any())       # all black: Windows gives no picture of it
+            if not self.true and picture is None:
+                return False
             if picture is not None:
                 old = np.dstack([np.asarray(picture.convert('RGB'))[:, :, ::-1], np.full(picture.size[::-1], 255, np.uint8)]).copy()
             if was:

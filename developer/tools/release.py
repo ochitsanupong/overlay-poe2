@@ -9,6 +9,10 @@ import time
 
 ROOT = pathlib.Path(__file__).parents[2]
 LIST = ROOT / 'developer/src/version.json'
+# GGG: "Reading from the screen or clipboard may only be performed once per manual key press." One place grabs the screen, Overlay.look(), and only a key leads there.
+looks = [f.name for f in (ROOT / 'developer/src').glob('*.py') for line in f.read_text(encoding='utf-8').splitlines() for _ in range(sum(line.count(w) for w in ('ImageGrab.grab', '.GetDC(', 'PrintWindow', 'mss.', 'grabclipboard')))]
+if looks != ['overlay.py']:
+    sys.exit(f'the screen is read in more than one place, this breaks the rules of GGG: {looks}')
 old = json.loads(LIST.read_text(encoding='utf-8'))['version'] if LIST.exists() else ''
 day = time.strftime('%Y.%m.%d')
 version = f'{day}.{int(old.rsplit(".", 1)[1]) + 1 if old.startswith(day + ".") else 1}'

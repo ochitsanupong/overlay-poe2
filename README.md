@@ -6,7 +6,7 @@
 
 A companion for Path of Exile 2 on Windows: shows prices on top of the game and keeps your farming records. The program speaks English and Thai.
 
-[Install](#install) · [Updates](#updates) · [Good to know](#good-to-know)
+[Install](#install) · [Updates](#updates) · [GGG's rules](#gggs-rules) · [Good to know](#good-to-know)
 
 ## What it does
 Numbers and names in the pictures are samples
@@ -14,13 +14,17 @@ Numbers and names in the pictures are samples
 ### Prices on items in the game
 <img src="developer/docs/bag.jpg" alt="Prices on items in the inventory" width="420">
 
-Press `i` and prices appear on the items in your inventory. It also works in Ritual Favours, the special Stash tabs, the Expedition rune book and Currency Exchange.
-Prices are in d / c / ex, or coin pictures. `Shift+F6` hides them; your loot is still recorded.
+- Press `i`: the inventory opens and its prices appear
+- Press `F5`: reads what is open once: Ritual Favours, special Stash tabs, the Expedition rune book, Currency Exchange
+
+**One key press reads the screen once**, as GGG's rules ask. After moving items or changing tabs, press `F5` again. Prices go away with `Esc`, when you walk off, or after a minute. Both keys can be changed in ⚙.
+
+Prices are in d / c / ex, or coin pictures. `Shift+F6` hides them; your loot is still recorded when you press `i`.
 
 ### Price advice when you list an item
-<img src="developer/docs/en/sell.jpg" alt="Price card under the listing window" width="560">
+<img src="developer/docs/en/sell.jpg" alt="Price card for the item being listed" width="560">
 
-Open the listing window in the game and a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
+Open the listing window in the game and press `F5`: a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
 
 ### Rolls and prices of an item
 Point at an item and hold `Ctrl+Alt+C`: a card in the game shows how well a unique rolled, or the tiers of a rare. Press `F8` for similar ones on the trade site.
@@ -66,7 +70,7 @@ Drag and zoom the passive tree. Blue is only yours, orange only theirs.
 ### More
 - **History**: every map, by day and by farm. Costs can be changed later
 - **Stash value** and **Ritual items you deferred**
-- **Death records**, **crafting help** and **price forecast**
+- **Death records** (press `F5` on the death summary), **crafting help** and **price forecast**
 - **Hotkeys**: change them in ⚙, also for small keyboards without F keys, or use side mouse buttons
 
 ## Install
@@ -82,11 +86,19 @@ Set the game to **Windowed Fullscreen**. The first time, the program opens in Th
 ## Updates
 When there is a new version, a **★ New version** button appears. Press it and it installs by itself. Your records stay (they are in `developer/cache`).
 
+## GGG's rules
+The program is built to follow the [third-party rules of Grinding Gear Games](https://www.pathofexile.com/developer/docs):
+- **Screen and clipboard:** read once for each key you press, never by itself or on a timer
+- **Log file:** the game's `Client.txt` is read for zones, map time, deaths and levels. Chat is not looked at. It stays on your computer
+- **Never:** reads game memory, changes game files, presses keys or clicks for you, or fetches data from the trade site (it only opens links in your browser)
+
+GGG does not approve any tool, so nobody can promise there is no risk. Versions before 2026.12.27.32 read the screen continuously, which the rules do not allow: please update.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
 ## Good to know
-- It only looks at the screen and reads the game's log file. It does not read game memory, change game files or press keys for you
 - Tuned and tried mostly with the game in Thai at 3440x1440. With the game in English it is not fully tested
 - Prices from poe2scout.com and poe.ninja
-- Not affiliated with Grinding Gear Games
 
 ## Origin
 Based on [drydream/priceoverlay](https://github.com/drydream/priceoverlay) v1.5.0 (MIT License, see `LICENSE`). Changes are listed in [MY-CHANGES.md](MY-CHANGES.md) (Thai)

@@ -57,16 +57,17 @@ REFRESH = 30 * 60       # s between price downloads
 RETRY = 60              # s before the next try after a failed one, and the shortest time between two clicks
 from theme import ACCENT, BG, CARD, DIM, GOLD, GREEN, ON, RED, SOFT, TEXT
 SAFE = ('✓ ไม่มีการล็อกอิน ไม่ขอรหัสผ่านหรือข้อมูลบัญชี\n'
-        '✓ เป็นแค่ overlay: ดูภาพหน้าจอแล้ววางป้ายราคาทับ\n'
+        '✓ อ่านจอเฉพาะตอนคุณกดปุ่ม กด 1 ครั้ง อ่าน 1 ครั้ง ตามกฎของ GGG\n'
+        '✓ อ่านไฟล์ log ของเกม เพื่อดูโซน เวลา และการตาย\n'
         '✓ ไม่อ่านหน่วยความจำเกม ไม่แก้ไฟล์เกม\n'
         '✓ ไม่กดปุ่มหรือคลิกแทนผู้เล่น')
 STATUS = {'off': ('ปิดอยู่', 'กดปุ่ม "ปิดอยู่" ด้านบนเพื่อเปิด', DIM),
           'nogame': ('พร้อม รอเปิดเกม', 'เปิด Path of Exile 2 แบบ Windowed Fullscreen', GOLD),
-          'back': ('พร้อม เจอเกมแล้ว', 'กลับไปที่เกม แล้วเปิด Favours, สมุด rune, แท็บพิเศษใน Stash หรือ Currency Exchange', GREEN),
+          'back': ('พร้อม เจอเกมแล้ว', 'กลับไปที่เกม แล้วกด {bag} เปิดกระเป๋า หรือกด {scan} ที่หน้าอื่น', GREEN),
           'quiet': ('ซ่อนราคาอยู่ ยังจดให้', 'กดปุ่ม "ราคาในเกม" ด้านบนเพื่อแสดง', GREEN),
-          'wait': ('พร้อม', 'เปิด Favours, สมุด rune, แท็บพิเศษใน Stash หรือ Currency Exchange', GREEN),
-          'show': ('กำลังแสดงราคา', '{} ชิ้น', GREEN),
-          'error': ('อ่านหน้าจอไม่ได้', 'กำลังลองใหม่เอง', RED)}
+          'wait': ('พร้อม', '{bag} = เปิดกระเป๋าพร้อมราคา · {scan} = อ่านหน้าที่เปิดอยู่ (Stash, Ritual, ตั้งขาย)', GREEN),
+          'show': ('กำลังแสดงราคา', '{} ชิ้น · กด {scan} อ่านใหม่', GREEN),
+          'error': ('อ่านหน้าจอไม่ได้', 'กดปุ่มอ่านอีกครั้ง', RED)}
 
 LEAST = {'แสดงทั้งหมด': 0, 'ซ่อนที่ต่ำกว่า 1 chaos': 1, 'ซ่อนที่ต่ำกว่า 5 chaos': 5, 'ซ่อนที่ต่ำกว่า 10 chaos': 10,
          'ซ่อนที่ต่ำกว่า 1 divine': 'divine'}
@@ -156,6 +157,7 @@ class App:
         if self.showing == 'build' and self.building.falling:
             self.building.show()
 
+    zone = None     # key of the place in the game, from its log
     copy = ''       # text of the last item that was copied in the game
 
     def taken(self):
@@ -185,7 +187,7 @@ class App:
             self.board.say('note', 'จำข้อความจากศิลานำทางแล้ว: ' + ', '.join(mapper.PROPS[p][0] for p in found) if found else 'อ่านศิลานำทางไม่ได้')
             return
         if self.unique(text):
-            return self.check()
+            return self.check(text)
         self.page('craft')
         self.crafting.open(text)
 
@@ -278,9 +280,9 @@ class App:
         on = any(p.pinned for p in self.cards.values())
         put(self.arranging, text='เสร็จแล้ว' if on else 'จัดตำแหน่งการ์ดในเกม', bg=GOLD if on else SOFT, fg=BG if on else TEXT)
 
-    def check(self):
-        """Offers like the item that was copied, on the trade site"""
-        text = self.taken()
+    def check(self, text=None):
+        """Offers like the item that was copied, on the trade site. text: when it was read already: one read for a key press"""
+        text = text or self.taken()
         if not text:
             return self.nothing()
         u, i, why = self.item(text)
@@ -546,7 +548,7 @@ class App:
         self.least.set(next((n for n, v in LEAST.items() if v == saved), next(iter(LEAST))))
         self.least.pack(fill='x', pady=(2, 10))
         self.least.bind('<<ComboboxSelected>>', self.pick_options)
-        self.text(r, 12, ACCENT, True, value='ของแพง (กรอบสีม่วง)')
+        self.text(r, 12, ACCENT, True, value='ของแพง (กรอบแดงตั้งแต่ 1 divine)')
         saved = settings().get('high', 'divine')
         self.high = theme.Combobox(r, state='readonly', values=list(HIGH), font=(theme.FONT, 10), width=38)
         self.high.set(next((n for n, v in HIGH.items() if v == saved), 'เน้นตั้งแต่ 1 divine'))
@@ -592,10 +594,11 @@ class App:
             b = self.key_buttons[a] = theme.Button(box, text='–', command=lambda a=a: self.catch(a), size=11, pady=4, padx=14, bg=SOFT, fg=GOLD)
             b.grid(row=i, column=1, sticky='ew', padx=(8, 0), pady=2)
         row = tk.Frame(box, bg=CARD)
-        row.grid(row=9, column=0, columnspan=2, sticky='ew', pady=(6, 0))
+        row.grid(row=len(hotkeys.ACTIONS), column=0, columnspan=2, sticky='ew', pady=(6, 0))
         self.key_said = tk.Label(row, text='กดที่ปุ่มเพื่อเปลี่ยน', bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left', wraplength=420)
         self.key_said.pack(side='left')
         theme.Button(row, text='คืนค่าเดิม', command=self.usual_keys, size=10, pady=3, padx=10, bg=SOFT, fg=TEXT, bold=False).pack(side='right')
+        self.text(r, 10, DIM, value='กฎของ GGG: กดปุ่ม 1 ครั้ง อ่านจอได้ 1 ครั้ง ย้ายของหรือเปลี่ยนแท็บแล้วให้กดอ่านใหม่ ราคาหายเมื่อกด Esc เดินออก หรือครบ 1 นาที')
         self.text(r, 12, ACCENT, True, value='ลีก')
         self.box = theme.Combobox(r, state='disabled', font=(theme.FONT, 10), width=38)
         self.box.pack(fill='x', pady=(2, 10))
@@ -607,7 +610,7 @@ class App:
         self.ver = theme.Button(r, command=self.click_version, size=9, bold=False, pady=4)
         self.ver.pack(fill='x', pady=(12, 8))
         self.text(r, 10, DIM, value=NAME + '\nดัดแปลงจาก drydream/priceoverlay (MIT)')
-        self.text(r, 10, DIM, value='ราคาจาก poe2scout.com และ poe.ninja · ไม่เกี่ยวข้องกับ Grinding Gear Games')
+        self.text(r, 10, DIM, value='ราคาจาก poe2scout.com และ poe.ninja · โปรแกรมนี้ไม่เกี่ยวข้องและไม่ได้รับการรับรองจาก Grinding Gear Games')
 
     @staticmethod
     def text(parent, size, colour, bold=False, value='', wrap=380):
@@ -697,7 +700,7 @@ class App:
 
     def pick_parts(self):
         self.overlay.parts = {k: v.get() for k, v in self.parts.items()}
-        self.overlay.next = 0
+        self.overlay.clear()
         save_settings(show=self.overlay.parts)
 
     def pick_options(self, _=None, save=True):
@@ -706,8 +709,7 @@ class App:
         new = {'least': LEAST[self.least.get()], 'high': HIGH[self.high.get()], **{k: v.get() for k, v in self.flags.items()}}
         for k, v in new.items():
             setattr(self.overlay, k, v)
-        self.overlay.draw(None, [])       # all labels again
-        self.overlay.next = 0
+        self.overlay.clear()        # the next key press shows them the new way
         if save:
             save_settings(**new)
 
@@ -884,6 +886,9 @@ class App:
             return self.root.destroy()
         self.show()
         self.board.poll()
+        if self.board.journal.key != self.zone:      # another place: windows of the game are closed
+            self.zone = self.board.journal.key
+            self.overlay.clear()
         self.play.tick()
         if self.whatsnew:
             self.show_notes(f'อัปเดตเป็นรุ่น {self.mine} แล้ว', self.whatsnew)
@@ -906,7 +911,7 @@ class App:
         some = self.version in ('files', 'new', 'install')
         if some != bool(self.news.winfo_manager()):
             self.news.pack(side='right', padx=(0, 14), after=self.lamp) if some else self.news.pack_forget()
-        put(self.sub, text=sub.format(o.count))
+        put(self.sub, text=sub.format(o.count, scan=o.keys.text['scan'] or 'ปุ่มอ่านราคา', bag=o.keys.text['bag'] or 'i'))
         put(self.switch, text=('เปิดอยู่' if o.on else 'ปิดอยู่') + o.keys.label('on'),
             bg=ON if o.on else SOFT, fg=TEXT)
         put(self.hush, text='ราคาในเกม: ปิด' if o.quiet else 'ราคาในเกม: เปิด', bg=SOFT if o.quiet else ON, fg=DIM if o.quiet else TEXT)

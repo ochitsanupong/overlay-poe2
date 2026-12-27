@@ -197,20 +197,16 @@ class Store:
 
 
 class Watch:
-    """Looks for the summary now and then, and at every look while it is open."""
-    EVERY = 3
+    """Looks for the summary in every picture that a key press of the player gave; the program tells each picture twice."""
     SAME = 20       # s that it may be gone and still be the same death
 
     def __init__(self, store, about=lambda: {}, on_new=lambda d: None):
         """about: gives where the player is and the build; on_new: called with a new death, and again when more of it was read"""
         self.reader, self.store, self.about, self.on_new = Reader(), store, about, on_new
-        self.count, self.open, self.last, self.gone = 0, False, None, 0       # last: reading of the look before; gone: when it was closed
+        self.open, self.last, self.gone = False, None, 0       # last: reading of the look before; gone: when it was closed
         self.death, self.first, self.most = None, None, 0       # the death that is shown and its picture; how much a later look differed
 
     def see(self, frame):
-        self.count += 1
-        if not self.open and self.count % self.EVERY:
-            return
         got = self.reader.look(frame)
         if not got:
             if self.open:

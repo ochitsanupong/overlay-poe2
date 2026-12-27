@@ -1081,7 +1081,7 @@ class Log:
     def stash_page(self, bar):
         """What the special stash tabs are worth, how that went, and whether it fits the profit of the log."""
         x, w = self.rounds, self.wealth
-        theme.help(bar, 'จดเองทุกครั้งที่เปิดแท็บพิเศษใน Stash เช่น Currency, Essence, Fragment', padx=8)
+        theme.help(bar, 'เปิดแท็บพิเศษใน Stash เช่น Currency, Essence, Fragment แล้วกดปุ่มอ่านราคา (ปกติ F5) แท็บละ 1 ครั้ง', padx=8)
         if not w:
             tk.Label(self.frame, text='รอโหลดราคา', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
@@ -1144,7 +1144,7 @@ class Log:
         c.delete('all')
         wide, high = c.winfo_width(), c.winfo_height()
         if len(points) < 2:
-            c.create_text(wide / 2, high / 2, text='กราฟจะขึ้นเมื่อเปิดแท็บใน Stash ให้เห็นอย่างน้อยสองครั้งแล้วของเปลี่ยน', fill=DIM, font=(FONT, 12))
+            c.create_text(wide / 2, high / 2, text='กราฟจะขึ้นเมื่ออ่านแท็บใน Stash อย่างน้อยสองครั้งแล้วของเปลี่ยน', fill=DIM, font=(FONT, 12))
             return
         ys = [(p[1] + points[-1][3] - p[3]) / (p[2] or 25) for p in points]       # a tab seen later was there before too
         t0, t1, low, top = points[0][0], points[-1][0], min(ys), max(ys)
