@@ -13,7 +13,7 @@ ROWS = 11       # deaths in the list at once
 WIDE = 640      # px of the picture
 INK = {'phys': '#d5c9a8', 'fire': '#ff7a4d', 'cold': '#7fc4ff', 'lightning': '#ffe066', 'chaos': '#c98bff'}
 ICONS = {'phys': 'hit_phys', 'fire': 'fire', 'cold': 'cold', 'lightning': 'lightning', 'chaos': 'chaos'}       # of the Build page
-HOW = 'ตายแล้วกดปุ่มกราฟ ข้างปุ่มคืนชีพ รอหน้า "สรุปผลการตาย" ขึ้นครบ แล้วกดปุ่มอ่าน (ปกติ F5) 1 ครั้ง · ชี้เมาส์ที่วงของผู้โจมตีแล้วกดอีกครั้ง จะได้ภาพว่าใครฆ่า'
+HOW = 'ตายแล้วกดปุ่มกราฟ ข้างปุ่มคืนชีพ รอหน้า "สรุปผลการตาย" ขึ้นครบ แล้วกดปุ่มอ่าน (ปกติ Y) 1 ครั้ง · ชี้เมาส์ที่วงของผู้โจมตีแล้วกดอีกครั้ง จะได้ภาพว่าใครฆ่า'
 
 
 class Falls:

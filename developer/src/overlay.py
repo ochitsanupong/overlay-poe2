@@ -690,7 +690,7 @@ class Overlay:
                 self.copied()
         if self.shown or self.far:
             self.walks = (self.walks or now) if any(map(down, WALK)) else None
-            if down(hotkeys.ESCAPE) or now > self.till or self.far and self.walks and now - self.walks > WALKS:
+            if down(hotkeys.ESCAPE) or down(0x20) or now > self.till or self.far and self.walks and now - self.walks > WALKS:
                 self.clear()
         if self.due and now >= self.due:
             self.due = None

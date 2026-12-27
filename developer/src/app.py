@@ -598,7 +598,7 @@ class App:
         self.key_said = tk.Label(row, text='กดที่ปุ่มเพื่อเปลี่ยน', bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left', wraplength=420)
         self.key_said.pack(side='left')
         theme.Button(row, text='คืนค่าเดิม', command=self.usual_keys, size=10, pady=3, padx=10, bg=SOFT, fg=TEXT, bold=False).pack(side='right')
-        self.text(r, 10, DIM, value='กฎของ GGG: กดปุ่ม 1 ครั้ง อ่านจอได้ 1 ครั้ง ย้ายของหรือเปลี่ยนแท็บแล้วให้กดอ่านใหม่ ราคาหายเมื่อกด Esc เดินออก หรือครบ 1 นาที')
+        self.text(r, 10, DIM, value='กฎของ GGG: กดปุ่ม 1 ครั้ง อ่านจอได้ 1 ครั้ง ย้ายของหรือเปลี่ยนแท็บแล้วให้กดอ่านใหม่ ราคาหายเมื่อกด Esc, Space เดินออก หรือครบ 1 นาที')
         self.text(r, 12, ACCENT, True, value='ลีก')
         self.box = theme.Combobox(r, state='disabled', font=(theme.FONT, 10), width=38)
         self.box.pack(fill='x', pady=(2, 10))

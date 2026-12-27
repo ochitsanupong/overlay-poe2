@@ -4,6 +4,13 @@
 
 # Overlay POE2 By CO2 Dev
 
+> [!CAUTION]
+> **This program is built to follow GGG's rules for third-party tools.** One key press reads the screen once, never by itself.<br>
+> GGG's rule: *"Reading from the screen or clipboard may only be performed once per manual key press."*<br>
+> Reference: [Path of Exile Developer Docs, API Policies and Third-Party Requirements](https://www.pathofexile.com/developer/docs) · [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy)
+>
+> **Update to 2026.12.27.32 or later.** Older versions read the screen all the time, which breaks this rule. GGG does not approve any tool, so use it at your own risk. [How we follow each rule](#gggs-rules)
+
 A companion for Path of Exile 2 on Windows: shows prices on top of the game and keeps your farming records. The program speaks English and Thai.
 
 [Install](#install) · [Updates](#updates) · [GGG's rules](#gggs-rules) · [Good to know](#good-to-know)
@@ -15,16 +22,16 @@ Numbers and names in the pictures are samples
 <img src="developer/docs/bag.jpg" alt="Prices on items in the inventory" width="420">
 
 - Press `i`: the inventory opens and its prices appear
-- Press `F5`: reads what is open once: Ritual Favours, special Stash tabs, the Expedition rune book, Currency Exchange
+- Press `Y`: reads what is open once: Ritual Favours, special Stash tabs, the Expedition rune book, Currency Exchange
 
-**One key press reads the screen once**, as GGG's rules ask. After moving items or changing tabs, press `F5` again. Prices go away with `Esc`, when you walk off, or after a minute. Both keys can be changed in ⚙.
+**One key press reads the screen once**, as GGG's rules ask. After moving items or changing tabs, press `Y` again. Prices go away with `Esc` or `Space`, when you walk off, or after a minute. Both keys can be changed in ⚙.
 
 Prices are in d / c / ex, or coin pictures. `Shift+F6` hides them; your loot is still recorded when you press `i`.
 
 ### Price advice when you list an item
 <img src="developer/docs/en/sell.jpg" alt="Price card for the item being listed" width="560">
 
-Open the listing window in the game and press `F5`: a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
+Open the listing window in the game and press `Y`: a card shows the market price, what to list at, and a price to sell fast. For items of 1 slot. It only advises and never types for you.
 
 ### Rolls and prices of an item
 Point at an item and hold `Ctrl+Alt+C`: a card in the game shows how well a unique rolled, or the tiers of a rare. Press `F8` for similar ones on the trade site.
@@ -70,7 +77,7 @@ Drag and zoom the passive tree. Blue is only yours, orange only theirs.
 ### More
 - **History**: every map, by day and by farm. Costs can be changed later
 - **Stash value** and **Ritual items you deferred**
-- **Death records** (press `F5` on the death summary), **crafting help** and **price forecast**
+- **Death records** (press `Y` on the death summary), **crafting help** and **price forecast**
 - **Hotkeys**: change them in ⚙, also for small keyboards without F keys, or use side mouse buttons
 
 ## Install
@@ -100,5 +107,5 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 - Tuned and tried mostly with the game in Thai at 3440x1440. With the game in English it is not fully tested
 - Prices from poe2scout.com and poe.ninja
 
-## Origin
-Based on [drydream/priceoverlay](https://github.com/drydream/priceoverlay) v1.5.0 (MIT License, see `LICENSE`). Changes are listed in [MY-CHANGES.md](MY-CHANGES.md) (Thai)
+## License
+MIT License. The copyright notices are in [LICENSE](LICENSE)

@@ -1081,7 +1081,7 @@ class Log:
     def stash_page(self, bar):
         """What the special stash tabs are worth, how that went, and whether it fits the profit of the log."""
         x, w = self.rounds, self.wealth
-        theme.help(bar, 'เปิดแท็บพิเศษใน Stash เช่น Currency, Essence, Fragment แล้วกดปุ่มอ่านราคา (ปกติ F5) แท็บละ 1 ครั้ง', padx=8)
+        theme.help(bar, 'เปิดแท็บพิเศษใน Stash เช่น Currency, Essence, Fragment แล้วกดปุ่มอ่านราคา (ปกติ Y) แท็บละ 1 ครั้ง', padx=8)
         if not w:
             tk.Label(self.frame, text='รอโหลดราคา', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
