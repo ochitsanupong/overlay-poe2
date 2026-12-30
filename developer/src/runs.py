@@ -1,6 +1,7 @@
 """The log of maps: what each cost, gave and left over. Kept in the cache folder. A session (Store.now) is a farm with a set that is being run;
 every map it goes through becomes a Rec of its own."""
 import json
+import statistics
 import time
 
 import farm
@@ -9,6 +10,7 @@ import tongue
 
 KEEP = 3000     # maps
 SHORT = 20      # seconds; less is a look inside
+LONG, HOME = 3600, 900          # s in a map and at home after it: more, in a record from before idle time was left out, was not played
 
 
 class Rec:
@@ -94,12 +96,29 @@ def old(d):
             'cost': d['cost'], 'loot': d['loot'], 'used': d['used'], 'extra': d['extra'], 'defer': [], 'gold': 0, 'divine': d['divine']}
 
 
+def mend(recs):
+    """Records that counted the time while nobody played get the usual time of the others; what they had stays in `was`. True when there were some."""
+    old = [r for r in recs if not r.get('awake') and not r.get('was') and r['count'] == 1]
+    fine = [r for r in recs if r['count'] == 1 and SHORT * 3 < r['time'] <= LONG and 0 <= r['active'] - r['time'] <= HOME]
+    odd = [r for r in old if r['time'] > LONG or r['active'] - r['time'] > HOME]
+    if len(fine) < 10 or not odd:
+        return False
+    time, home = statistics.median(r['time'] for r in fine), statistics.median(r['active'] - r['time'] for r in fine)
+    for r in odd:
+        r['was'] = [r['time'], r['active']]
+        rest = r['active'] - r['time']
+        r['time'] = time if r['time'] > LONG else r['time']
+        r['active'] = r['time'] + (home if rest > HOME else max(0, rest))
+    return True
+
+
 class Store:
     def __init__(self):
         self.now_file, self.file = prices.DIR / 'farmlog-now.json', prices.DIR / 'farmlog.json'
         past = self.read(self.file, None)
         if past is None:
             past = [old(d) for d in [*self.read(prices.DIR / 'runs.json', []), self.read(prices.DIR / 'run-now.json', None)] if d and (d['maps'] or d['loot'] or d['extra'])]
+        mended = mend(past)
         self.past = [Rec(d) for d in past]      # finished maps, oldest first
         d = self.read(self.now_file, None) or {}
         self.now = d.get('now')     # {farm, name, set, cost, divine, start, going} of the session, or None
@@ -109,6 +128,8 @@ class Store:
         self.back = []              # deferred items that the last look at it found to have come back
         if self.now:
             self.now['going'] = False       # the program was closed: what happened in between is not known
+        if mended:
+            self.save(True)
 
     @staticmethod
     def read(file, other):
@@ -179,7 +200,7 @@ class Store:
                 else:
                     n = self.now
                     self.live, new = Rec({'id': id, 's': n['start'], 'farm': n['farm'], 'name': n['name'], 'set': n['set'], 'map': name, 'start': time.time(), 'time': 0, 'active': 0, 'count': 1,
-                                          'cost': [list(c) for c in n['cost']], 'loot': {}, 'used': {}, 'extra': [], 'defer': [], 'gold': 0, 'divine': n['divine']}), True
+                                          'cost': [list(c) for c in n['cost']], 'loot': {}, 'used': {}, 'extra': [], 'defer': [], 'gold': 0, 'divine': n['divine'], 'awake': True}), True
                 self.save(True)
         self.town = False
         self.live.d['time'] += dt

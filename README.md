@@ -98,20 +98,30 @@ With one screen, use the small window. It stays above the game, can be dragged, 
 ### Compare builds
 <img src="developer/docs/en/compare.png" alt="Your build beside another" width="800">
 
-Keep versions of your own build and compare them with builds of others: stats, gear, skills and passives.
+Keep versions of your own build, for as many characters as you have, and compare them with builds of others: stats, gear, skills and passives.
 Takes links from pobb.in, maxroll, pob.codes, poe2db and pastebin, or a PoB code (from poe.ninja, copy the code; the program shows how).
 
 <img src="developer/docs/en/tree.png" alt="Passive tree" width="800">
 
 Drag and zoom the passive tree. Blue is only yours, orange only theirs.
 
-### Themes
-<img src="developer/docs/en/themes.png" alt="The three themes" width="800">
+### Convert currency
+<img src="developer/docs/en/convert.png" alt="The page that converts currency" width="800">
 
-Three looks, chosen in ⚙.
+More → **Convert**, or click "1 Divine" on the Dashboard. One click for the usual pairs (c → dv, dv → ex and so on), and you can pin your own. Type `100c` or `2.5dv` to say what you have. The rates come from real trades and are loaded again every 30 minutes. A chart shows what a divine was worth over 24 hours, 7 or 30 days, and the page tells which currency kept its worth best, measured by what it buys. The rate is also at the top of every page, and you are told when it moves by 10% or more.
+
+### Themes
+<img src="developer/docs/en/themes.png" alt="The sheet to choose a theme" width="800">
+
+17 themes with a preview of each: ⚙ → **Theme**. Among them Dracula, Catppuccin, Tokyo Night, Nord, Rosé Pine, Gruvbox, Everforest and Solarized, soft pastels, dark and light. What lies over the game stays dark in all of them.
+
+**Violet black, glowing** has the usual colours with glowing frames, corners and a light that runs around the cards.
+
+The **PoE style** theme has a moving picture behind the cards (torches, sparks, crows). You can use a picture of your own instead; it stays on your computer. The movement can be turned off in ⚙.
 
 ### More
 - **History**: every map, by day and by farm. Costs can be changed later
+- **Export for AI** (in History): copies your farming data with ready questions, to paste into an AI chat, or saves it as a file. No character or account names in it
 - **Stash value** (press `Y` on each special tab) and **Ritual items you deferred** (press `Y` after deferring, before closing the window)
 - **Death records** (press `Y` on the death summary), **crafting help** and **price forecast**
 - **English and Thai**: the program and item names
@@ -140,6 +150,7 @@ GGG does not approve any tool, so nobody can promise there is no risk.
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## Good to know
+- The clock of a map stops when you do nothing in the game for 3 minutes, and those minutes do not count.
 - Tuned and tried mostly with the game in Thai at 3440x1440. With the game in English it is not fully tested
 - Prices from poe2scout.com and poe.ninja
 

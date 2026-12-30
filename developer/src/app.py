@@ -26,13 +26,17 @@ from tkinter import messagebox, ttk
 import board
 import buildwin
 import craft
+import convertwin
 import craftwin
 import deaths
 import dashwin
 import farm
 import farmwin
 import hotkeys
+import idle
 import lang
+import looks
+import lookwin
 import logo
 import mapper
 import overlay
@@ -41,6 +45,7 @@ import pipwin
 import playwin
 import predictwin
 import prices
+import rates
 import rolls
 import runwin
 import sell
@@ -87,7 +92,7 @@ PARTS = (('bag', 'กระเป๋า (กด i)'), ('currency_tab', 'แท�
          ('rune', 'แท็บ Rune ใน Stash'), ('exchange', 'Currency Exchange'), ('sell', 'แนะนำราคาตอนตั้งขาย'))
 
 
-MORE = {'predict': 'เก็งราคา', 'craft': 'คราฟต์'}      # pages behind the button at the end of the tabs
+MORE = {'convert': 'แปลงเงิน', 'predict': 'เก็งราคา', 'craft': 'คราฟต์'}      # pages behind the button at the end of the tabs
 
 
 class App:
@@ -127,6 +132,7 @@ class App:
         self.overlay.called = lambda n: self.crafting.data.names.get(n, n)
         self.overlay.on_bag, self.overlay.on_rich = self.board.bag, self.board.rich
         self.farming.rounds.playing = overlay.running
+        self.farming.rounds.away = idle.Hands(overlay.game_rect).away
         self.farming.uniques = lambda: {n: i.get('url') or '' for n, i in self.overlay.reader.items.items() if i.get('unique')} if self.overlay.reader else {}
         self.overlay.on_stash, self.overlay.on_market = self.see_stash, lambda: self.board.market()
         self.farming.rounds.alarm = overlay.beep
@@ -141,14 +147,27 @@ class App:
 
     def hero(self):
         """(numbers, name, what the last deaths were from) of the player's build, for the maps that suit it"""
-        v = next((v for v in self.building.store.all if not v.get('guide')), None)
-        return v['stats'] if v else {}, v['name'] if v else '', [deaths.main(d) for d in self.building.falls.store.all[:10]]
+        v = next(iter(self.building.own), None)
+        return v['stats'] if v else {}, v['name'] if v else '', [deaths.main(d) for d in self.building.deaths_now()[:10]]
+
+    def build_now(self):
+        """(numbers, class) of the player's build, without the name it was given"""
+        v = next(iter(self.building.own), None)
+        return (v['stats'], f'{v.get("class", "")} {v.get("level", "")}'.strip()) if v else ({}, '')
 
     def where(self):
         """What is kept with a death: the map, the farm, and the numbers of the build of that time."""
         j, r = self.board.journal, self.farming.rounds
-        v = next((v for v in self.building.store.all if not v.get('guide')), None)
-        return {'map': j.now.name if j.now else '', 'level': j.now.level if j.now else 0, 'farm': r.title(r.now) if r.now else '', 'build': v['name'] if v else '', 'stats': v['stats'] if v else {}}
+        v = next(iter(self.building.own), None)
+        return {'map': j.now.name if j.now else '', 'level': j.now.level if j.now else 0, 'farm': r.title(r.now) if r.now else '', 'build': v['name'] if v else '', 'stats': v['stats'] if v else {}, 'hero': self.building.heroes.now['id']}
+
+    def played(self, name):
+        """The log told who plays: the build goes with it."""
+        h = self.building.played(name)
+        if h:
+            self.board.say('note', f'สลับไปที่ build ของ {h["name"]}')
+            if self.showing == 'build':
+                self.building.show()
 
     def died(self, d):
         t = deaths.main(d)
@@ -364,7 +383,7 @@ class App:
         right.grid(row=1, column=1, sticky='nsew', padx=(7, 14), pady=(4, 12))
         self.middle, self.right, self.narrow, self.side = middle, right, False, False      # a narrow window shows the live numbers in place of the page, on a button
         self.pages, self.tabs = {}, {}
-        for k, name in (('home', 'Dashboard'), ('farm', 'ฟาร์ม'), ('log', 'ประวัติ'), ('build', 'Build'), ('predict', None), ('craft', None), ('settings', '⚙')):
+        for k, name in (('home', 'Dashboard'), ('farm', 'ฟาร์ม'), ('log', 'ประวัติ'), ('build', 'Build'), ('convert', None), ('predict', None), ('craft', None), ('settings', '⚙')):
             self.pages[k] = tk.Frame(middle, bg=BG)
             if not name:
                 continue
@@ -375,6 +394,7 @@ class App:
         self.sign = ImageTk.PhotoImage(logo.wordmark(30, BG), master=r)
         self.brand = tk.Label(head, image=self.sign, bg=BG, bd=0)
         self.brand.pack(side='left', padx=(18, 0))
+        self.coin = theme.Button(head, text='1 dv = –', command=lambda: self.page('convert'), size=11, pady=6, padx=12, bg=SOFT, fg=GOLD)      # what a divine is worth, on every page
         self.live = theme.Button(head, text='ข้อมูลสด', command=lambda: theme.fader.over(r, lambda: self.show_side(not self.side)), size=11, pady=6, bg=SOFT, fg=TEXT)
         r.bind('<Configure>', lambda e: e.widget is r and self.fit(e.width), add='+')
         self.switch = theme.Button(head, command=self.toggle, size=11, pady=6)
@@ -387,19 +407,33 @@ class App:
         self.news = theme.Button(head, text='★ มีอัปเดต กดเปิดใหม่', command=self.click_version, size=11, pady=6, bg=GOLD, fg=BG)     # shown when there is one
         self.lamp = tk.Label(head, text='●', bg=BG, fg=DIM, font=(theme.FONT, 14))
         self.lamp.pack(side='right', padx=(0, 6))
+        # the farm that goes on, to end it from any page
+        self.current = tk.Frame(head, bg=BG)
+        theme.Button(self.current, text='■ จบ', command=lambda: self.farming.rounds.now and self.farming.rounds.finish(True), size=11, pady=6, padx=12, bg='#c23a4e').pack(side='right', padx=(4, 0))
+        self.farm_on = theme.Button(self.current, command=lambda: self.farming.rounds.now and self.farming.rounds.open(), size=11, pady=6, padx=14, bg=SOFT, fg=GOLD)
+        self.farm_on.pack(side='right')
+        self.farm_was = None
         self.crafting = craftwin.Window(r, self.pages['craft'], self.all_prices, self.price_of)
         self.farming = farmwin.Page(self.pages['farm'], self.price_of, self.crafting.data.names, settings, save_settings, self.all_prices, self.crafting.art, self.crafting.data.art, lambda: settings().get(LABELS[lang.GAME], {}), self.rates)
         self.logging = runwin.Log(self.pages['log'], self.farming.rounds)
         self.logging.on_open = lambda: self.page('log')
+        self.farming.rounds.changed = self.show_current
+        self.logging.falls, self.logging.hero = lambda: self.building.deaths_now(), self.build_now
         self.building = buildwin.Page(self.pages['build'], settings, save_settings)
         self.farming.hero = self.hero
         self.guessing = predictwin.Page(self.pages['predict'], self.price_of, self.crafting.data.names, settings, save_settings, self.crafting.art, self.crafting.data.art)
-        self.crafting.others += [lambda: self.states.clear(), self.farming.fill, lambda: self.showing == 'predict' and self.guessing.show()]     # pictures came
+        self.money = convertwin.Page(self.pages['convert'], self.all_prices, self.crafting.data.names, settings, save_settings, self.crafting.art, self.crafting.data.art,
+                                     lambda: self.league and prices.price_file(self.league).stat().st_mtime, self.again_now)
+        self.crafting.others += [lambda: self.showing == 'convert' and self.money.show(), lambda: self.states.clear(), self.farming.fill, lambda: self.showing == 'predict' and self.guessing.show()]     # pictures came
         self.dash = dashwin.Dash(self.pages['home'], self.farming.rounds, self.logging, self.begin, self.open_day)
+        self.money.held = self.held
+        self.dash.moved = lambda: self.money.book and self.money.book.change()
+        self.dash.convert = lambda: self.page('convert')
         self.watch()
         self.page('home')
         self.board = board.Board(r, right, self.price_of, self.crafting.data.names, settings, save_settings, self.farming.got)
         self.board.rounds, self.farming.rounds.board = self.farming.rounds, self.board
+        self.board.journal.on_name = self.played
         self.play = playwin.Play(r, self.farming.rounds, self.board)
         self.cards = {'sell': panel.Panel(r, 'sell', settings, save_settings, monitors, lambda: self.card_off(self.parts['sell'], self.pick_parts, 'แนะนำราคาตอนตั้งขาย')),
                       'item': panel.Panel(r, 'item', settings, save_settings, monitors, lambda: self.card_off(self.flags['cards'], self.pick_options, 'การ์ดบอกโรล'))}
@@ -417,6 +451,19 @@ class App:
             self.live.pack(side='right', padx=(8, 0), before=self.switch) if self.narrow else self.live.pack_forget()
             self.brand.pack_forget() if self.narrow else self.brand.pack(side='left', padx=(18, 0))     # still in the title of the window
             self.show_side(False)
+
+    def show_current(self):
+        """The farm that goes on, at the top of every page. What is recorded without being told needs no end."""
+        x = self.farming.rounds
+        n = x.now if not x.by_itself else None
+        if n:
+            put(self.farm_on, text=('● กำลังฟาร์ม: ' if n['going'] else '❚❚ พักอยู่: ') + runwin.cut(x.title(n), 14 if self.narrow else 38))
+        if bool(n) != bool(self.current.winfo_manager()):
+            self.current.pack(side='right', padx=(0, 16)) if n else self.current.pack_forget()
+        now, was = n and n['start'], self.farm_was
+        self.farm_was = now
+        if was and now != was and self.showing in ('log', 'home'):      # its last map is in the lists now
+            (self.logging if self.showing == 'log' else self.dash).show()
 
     def pick_soft(self, save=True):
         theme.fader.on = self.soft.get()
@@ -471,12 +518,12 @@ class App:
                 f.place_forget()
 
     def drawn_by(self, key):
-        return {'home': self.dash, 'farm': self.farming, 'predict': self.guessing, 'log': self.logging, 'build': self.building}.get(key)
+        return {'home': self.dash, 'farm': self.farming, 'convert': self.money, 'predict': self.guessing, 'log': self.logging, 'build': self.building}.get(key)
 
     def watch(self):
         """Remembers for each page what it was drawn from, whoever draws it."""
         self.states = {}
-        for key in ('home', 'farm', 'predict', 'log', 'build'):
+        for key in ('home', 'farm', 'convert', 'predict', 'log', 'build'):
             its = self.drawn_by(key)
 
             def show(key=key, draw=its.show):
@@ -499,10 +546,41 @@ class App:
             out += [f.reading and f.reading.key, f.counting, f.data and f.data['time'], hash(repr([settings().get(k) for k in settings() if k != 'page']))]
         elif key == 'build':
             b = self.building
-            out += [hash(repr(b.store.all)), b.duel, b.falling, b.part, b.mapped, b.stage.winfo_width(), len(b.falls.store.all)]
+            out += [hash(repr(b.store.all)), hash(repr(b.heroes.d)), b.duel, b.falling, b.part, b.mapped, b.stage.winfo_width(), len(b.falls.store.all)]
+        elif key == 'convert':
+            out += [self.league, self.due]
         elif key == 'predict':
             out += [id(self.guessing.forecast), hash(repr(self.guessing.record and self.guessing.record.score()))]
         return out
+
+    def see_rates(self, league):
+        """After a download: remembers what a divine is worth, and tells when that moved much."""
+        m, b = self.money, self.board
+        if not m.book or m.book.league != league:
+            m.book = rates.Book(league)
+            if len(m.book.d['points']) < 2:
+                w = self.logging.wealth
+                m.book.seed([(r.d['s'], r.d['divine']) for r in self.farming.rounds.store.past if league == prices.LEAGUE] + [(p[0], p[2]) for p in (w.d['points'] if w else [])] +
+                            [(t, names.get('Divine Orb')) for t, names in b.history.entries[:-1]])
+        moved = m.book.add(self.overlay.reader.divine, self.overlay.reader.exalted)
+        m.book.today(b.history.entries)
+        if moved:
+            old, new, hours = moved
+            b.say('rich' if new > old else 'death', f'‼ Divine {"ขึ้น" if new > old else "ลง"} {abs(new / old - 1):.0%} ใน {max(1, hours):.0f} ชม.: {old:.1f} → {new:.1f} chaos')
+            if settings().get('sound', True):
+                overlay.beep()
+
+    def held(self):
+        """{currency: pieces} in the stash tabs that were read"""
+        w = self.logging.wealth
+        return {n: c for n, c, _ in w.items({})} if w else {}
+
+    def again_now(self):
+        """New prices, asked for by a click. False: it is too soon, or on its way."""
+        if self.busy or time.monotonic() - self.tried < RETRY:
+            return False
+        self.start()
+        return True
 
     def page(self, key):
         if self.side:
@@ -574,13 +652,15 @@ class App:
         now = settings()
         screens = {'อัตโนมัติ': None, **{f'จอ {i}: {w} × {h}' + (' (หลัก)' if first else ''): i for i, (_, _, w, h, first) in enumerate(monitors(), 1)}}
         self.start_with = {}
-        for i, (key, name, options, saved) in enumerate((('ui', 'ภาษาโปรแกรม', tongue.CHOICES, now.get('ui', tongue.UI)), ('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)), ('look', 'ธีม', theme.LOOKS, now.get('look', 'violet')))):
+        for i, (key, name, options, saved) in enumerate((('ui', 'ภาษาโปรแกรม', tongue.CHOICES, now.get('ui', tongue.UI)), ('game_lang', 'ภาษาในเกม', lang.CHOICES, now.get('game_lang')), ('screen', 'โปรแกรมอยู่ที่', screens, now.get('screen')), ('size', 'ขนาดตัวหนังสือ', SIZES, now.get('size', 1)))):
             tk.Label(box, text=name, bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=i, column=0, sticky='w', padx=(0, 12), pady=3)
             b = theme.Combobox(box, state='readonly', values=list(options), font=(theme.FONT, 10), width=26)
             b.set(next((n for n, v in options.items() if v == saved), 'อัตโนมัติ'))
             b.grid(row=i, column=1, sticky='ew', pady=3)
             b.bind('<<ComboboxSelected>>', lambda _, key=key, b=b, options=options: self.pick_start(key, options[b.get()], b))
             self.start_with[key] = saved
+        tk.Label(box, text='ธีม', bg=CARD, fg=TEXT, font=(theme.FONT, 11)).grid(row=4, column=0, sticky='w', padx=(0, 12), pady=3)
+        theme.Button(box, text='● ' + next(n for n, k in looks.NAMES.items() if k == theme.LOOK) + '   ▾', command=lambda: lookwin.Picker(self.root, self.use_look, settings().get('backdrop')), size=11, pady=5, padx=14, bg=SOFT, fg=ACCENT).grid(row=4, column=1, sticky='ew', pady=3)
         self.playing = tk.Label(box, bg=CARD, fg=DIM, font=(theme.FONT, 10), anchor='w', justify='left')
         self.playing.grid(row=5, column=0, columnspan=2, sticky='w', pady=(4, 0))
         self.anew = theme.Button(box, text='เปิดใหม่เพื่อใช้ค่าที่เลือก', command=self.restart, size=11, bg=GOLD, fg=BG)
@@ -689,10 +769,14 @@ class App:
         box.selection_clear()
         save_settings(**{key: value})
         now = settings()
-        if any(now.get(k, {'size': 1, 'ui': tongue.UI, 'look': 'violet'}.get(k)) != v for k, v in self.start_with.items()):
+        if any(now.get(k, {'size': 1, 'ui': tongue.UI}.get(k)) != v for k, v in self.start_with.items()):
             self.anew.grid(row=6, column=0, columnspan=2, sticky='ew', pady=(8, 0))
         else:
             self.anew.grid_forget()
+
+    def use_look(self, look, picture=None):
+        save_settings(look=look, backdrop=picture)
+        self.restart()
 
     def restart(self):
         self.farming.rounds.store.save()
@@ -862,11 +946,17 @@ class App:
                 self.overlay.reader = reader or self.overlay.reader
             if fresh:
                 self.board.prices(league, self.all_prices(), self.overlay.reader.divine)
+                self.see_rates(league)
             if self.farm and self.farm[0] == league and self.overlay.reader:
                 self.farming.update(self.farm[1], self.overlay.reader.divine)
                 self.guessing.update(league, self.farm[1], self.overlay.reader.divine)
+                if self.money.book:
+                    d = self.farm[1]
+                    self.money.book.week([i for its in d['items'].values() for i in its] + d.get('extra', []), d.get('time') or time.time())
             self.farm = None
             self.due = time.monotonic() + (REFRESH if fresh else RETRY)
+            if self.showing == 'convert':
+                self.money.show()
         if not self.busy and time.monotonic() >= self.due:
             self.start()
             if self.version in ('', 'latest', 'unknown'):
@@ -916,6 +1006,13 @@ class App:
             bg=ON if o.on else SOFT, fg=TEXT)
         put(self.hush, text='ราคาในเกม: ปิด' if o.quiet else 'ราคาในเกม: เปิด', bg=SOFT if o.quiet else ON, fg=DIM if o.quiet else TEXT)
         put(self.lamp, fg=colour)
+        if rd:
+            moved = self.money.book and self.money.book.change()
+            some = moved and abs(moved[0]) >= .01 and not self.narrow
+            put(self.coin, text=f'1 dv = {rd.divine:.1f}c' + (f'  {"▲" if moved[0] > 0 else "▼"} {abs(moved[0]):.0%}' if some else ''), fg=(GREEN if moved[0] > 0 else RED) if some else GOLD)
+        room = bool(rd) and not (self.narrow and self.current.winfo_manager())
+        if room != bool(self.coin.winfo_manager()):
+            self.coin.pack(side='left', padx=(14, 0)) if room else self.coin.pack_forget()
         if rd:
             at = time.strftime('%d/%m %H:%M', time.localtime(prices.price_file(self.league).stat().st_mtime))
             old = self.failed and not self.busy
@@ -1055,6 +1152,17 @@ def main():
     taskbar.pinnable(int(root.wm_frame(), 16))
     if intro:
         intro.leave()
+    if theme.LOOK in looks.SCENES:
+        try:
+            import scene
+            root.scene = scene.Scene(root, settings().get('backdrop'))
+        except (AttributeError, OSError, ValueError, tk.TclError) as e:     # then the pages are just dark
+            print('no moving picture:', e)
+            root.attributes('-transparentcolor', '', '-alpha', 1)
+            theme.fader.behind = None
+    if theme.MOVING:
+        import glow
+        root.glow = glow.Lights(root)
     root.mainloop()
 
 

@@ -1,8 +1,10 @@
 """Farming in the window: checks before the start, the map in progress, and the log of all maps with its sums and corrections. The numbers come from runs.py."""
 import time
 import tkinter as tk
+from tkinter import filedialog
 from tkinter import ttk
 
+import export
 import farm
 import runs
 import theme
@@ -15,6 +17,7 @@ PAGE = 15       # maps on a page of the log
 ACROSS = 4      # cards beside each other
 DAYS = 5        # cards with the sums of a day
 NOBODY = 'ของที่อ่านชื่อไม่ออก'
+IDLE = 180      # s without a key in the game: from then on, and those too, the time does not count
 
 
 class Rounds:
@@ -26,6 +29,7 @@ class Rounds:
         self.purse, self.offers = Purse(), None
         self.playing, self.gone = lambda: False, None       # tells whether the game is open; since when it is not
         self.auto = page.settings().get('auto', True) is not False      # keeps a record without being told
+        self.away, self.asleep, self.loose = lambda: 0, False, [None, 0, 0]       # s since the player did something in the game; the clock stands; [map, s in it, s with the way home] since then
         self.editing = None     # {what: [entries]} while the costs of a map are being changed
 
     pip = staticmethod(lambda: None)        # opens the small window over the game
@@ -65,18 +69,16 @@ class Rounds:
             w.pack(side='left', padx=(0, 40))
             tk.Label(w, text=big, bg=CARD, fg=colour, font=(FONT, 20, 'bold')).pack(anchor='w')
             tk.Label(w, text=small, bg=CARD, fg=DIM, font=(FONT, 11)).pack(anchor='w')
-        self.go = theme.Button(top, text='▶  เริ่มฟาร์ม', command=lambda: self.start(c), size=15, pady=9, padx=30)
+        self.go = theme.Button(top, text='จบอันเดิม แล้วเริ่มอันนี้' if busy else '▶  เริ่มฟาร์ม', command=lambda: self.change(c), size=15, pady=9, padx=30)
         self.go.pack(side='right')
         theme.help(top, 'กดเริ่มเมื่ออยากจดกำไรของฟาร์มนี้ แค่มาซื้อของไม่ต้องกด', side='right', padx=10)
-        if busy:
-            self.go.configure(state='disabled')
         w = tk.Frame(f, bg=CARD)
         w.pack(fill='x', pady=(8, 0))
         self.wait = tk.Label(w, bg=CARD, font=(FONT, 11, 'bold'))
         self.wait.pack(side='right')
         self.at = tk.Label(w, bg=CARD, fg=DIM, font=(FONT, 11))
         self.at.pack(side='right', padx=(0, 10))
-        tk.Label(w, text=f'กำลังฟาร์ม {self.title(busy)} อยู่ จบอันนั้นก่อน' if busy else note, bg=CARD, fg=GOLD if busy else DIM, font=(FONT, 11)).pack(side='left')
+        tk.Label(w, text=f'กำลังฟาร์ม {self.title(busy)} อยู่ · อันเดิมถูกบันทึกในประวัติให้' if busy else note, bg=CARD, fg=GOLD if busy else DIM, font=(FONT, 11)).pack(side='left')
         self.look()
 
     def look(self):
@@ -188,6 +190,7 @@ class Rounds:
         self.store.begin(c.key, *self.bill(c), self.page.rates()['divine'])
         self.last = time.monotonic()
         self.board.say('note', f'เริ่มฟาร์ม {self.title(self.now)}')
+        self.changed()
         self.open()
 
     def bill(self, c):
@@ -222,13 +225,29 @@ class Rounds:
         self.board.say('note', f'ฟาร์ม {n["name"]} ต่อ' if n['going'] else f'พักฟาร์ม {n["name"]}: ของที่ได้ระหว่างนี้จะไม่นับ')
         self.refresh()
 
-    def finish(self):
+    def change(self, c):
+        """Starts a farm; the one that goes on is ended first."""
+        if self.now and not self.by_itself:
+            self.finish(True)
+        self.start(c)
+
+    @property
+    def current(self):
+        """The map in progress when it belongs to this farm. One that began before a change of the farm stays with the old one."""
+        r = self.store.live
+        return r if r and self.now and r.d['s'] == self.now['start'] else None
+
+    def finish(self, stay=False):
+        """stay: on the page that is open, without the summary"""
         got = self.store.session()
         name, all = self.title(self.now), runs.total(got)
         self.editing = None
         self.store.end()
         self.board.say('rich' if all.net >= 0 else 'death', f'จบฟาร์ม {name} {all.d["count"]} แมพ กำไร {self.signed(all.net)}')
         self.board.round(None)
+        self.changed()
+        if stay:
+            return self.page.read(*(None,) if self.page.counting == 'run' else (self.page.reading, self.page.counting))
         self.page.read(None)
         self.log.every = False
         self.log.show_group([r for r in got if r in self.store.past], 'สรุป: ' + name)
@@ -277,6 +296,7 @@ class Rounds:
             self.alarm()
 
     alarm = staticmethod(lambda: None)      # a sound
+    changed = staticmethod(lambda: None)    # another farm goes on, or none
 
     def worth(self, x):
         """A deferred item at the price of now."""
@@ -295,20 +315,52 @@ class Rounds:
         self.look()
         self.watch(t)
         self.page.strip()
+        self.changed()
         if not self.now:
             return
         j = self.board.journal
         if j.in_map:
             self.purse.out = False
+        dt = self.awake(dt, j)
         before = self.store.live
+        had = (before.d['time'], before.d['active']) if before else (0, 0)
         if self.store.tick(j.key, j.now.name if j.now else '', j.in_map, dt):
             if before and before in self.store.past:
                 self.board.say('rich' if before.net >= 0 else 'death', f'บันทึกแล้ว: {before.d["map"]} กำไร {self.signed(before.net)}')
             self.editing, self.handled = None, frozenset()
+        live = self.store.live
+        if live and live is before:
+            if self.loose[0] is not live:
+                self.loose = [live, 0, 0]
+            self.loose[1] += live.d['time'] - had[0]
+            self.loose[2] += live.d['active'] - had[1]
         if t - self.saved > 10:
             self.saved = t
             self.store.save()
         self.refresh()
+
+    def awake(self, dt, j):
+        """The seconds that count. After IDLE without a key in the game the clock stands, and that time is taken back."""
+        away = self.away()
+        if away < IDLE:
+            if self.asleep:
+                self.asleep = False
+                self.board.say('note', 'กลับมาเล่นแล้ว นับเวลาต่อ')
+            if away < 5:
+                self.loose = [None, 0, 0]
+            return dt
+        back = dt
+        if not self.asleep:
+            self.asleep = True
+            r, inside, all = self.loose
+            if r and r is self.store.live:
+                r.d['time'], r.d['active'] = max(0, r.d['time'] - inside), max(0, r.d['active'] - all)
+            self.loose, back = [None, 0, 0], away
+            if self.store.going:
+                self.board.say('note', f'หยุดนับเวลา: ไม่ได้เล่นเกิน {IDLE // 60} นาที')
+        if j.in_map and j.now.since:        # the clock of the map too
+            j.now.since = min(time.time(), j.now.since + back)
+        return 0
 
     def refresh(self):
         """New numbers on the page and the board; the page is built again only when there is something new on it."""
@@ -338,7 +390,7 @@ class Rounds:
     # ---- the page of the map in progress
 
     def numbers(self):
-        w, r = self.live, self.store.live
+        w, r = self.live, self.current
         w['do'].set(*self.advice(), self.when())
         if r:
             self.fill(w, r)
@@ -358,7 +410,7 @@ class Rounds:
 
     def draw(self, _):
         """On the place of the rows of the farm page."""
-        rows, n, r = self.page.rows, self.now, self.store.live
+        rows, n, r = self.page.rows, self.now, self.current
         if not n:
             return
         self.drawn = self.shape()
@@ -699,6 +751,77 @@ class Rounds:
         again()
 
 
+class Export(tk.Frame):
+    """The sheet over the log that puts everything it knows in the clipboard or a file, for an AI"""
+
+    def __init__(self, log):
+        root = log.stage.winfo_toplevel()
+        self.log, self.shade, self.span, self.made = log, theme.shade(root), 'ทั้งหมด', ''
+        super().__init__(root, bg=CARD, padx=26, pady=20, highlightthickness=1, highlightbackground=theme.EDGE, highlightcolor=theme.EDGE)
+        top = tk.Frame(self, bg=CARD)
+        top.pack(fill='x')
+        w = tk.Frame(top, bg=CARD)
+        w.pack(side='left')
+        tk.Label(w, text='Export ให้ AI วิเคราะห์', bg=CARD, fg=TEXT, font=(FONT, 17, 'bold')).pack(anchor='w')
+        tk.Label(w, text='กดคัดลอก แล้ววางในแชต AI ได้เลย มีคำถามให้แล้ว แก้เพิ่มได้', bg=CARD, fg=DIM, font=(FONT, 12)).pack(anchor='w')
+        theme.Button(top, text='✕', command=self.close, size=12, pady=4, padx=11, bg=SOFT, fg=TEXT).pack(side='right', anchor='n', padx=(30, 0))
+        self.row = tk.Frame(self, bg=CARD)
+        self.row.pack(fill='x', pady=(16, 8))
+        self.every = tk.BooleanVar(self, value=True)
+        theme.check(self, 'รวมรายละเอียดทุกแมพ (วิเคราะห์ได้ลึกสุด แต่ยาว)', self.every, self.make, size=12).pack(anchor='w')
+        tk.Label(self, text='มีอะไรบ้าง: กำไร ต้นทุน เวลา และทอง แยกตามฟาร์ม ชุด วัน และแมพ · ของที่ได้ทุกชนิด · ต้นทุนชุดต่างๆ ตามราคาวันนี้ · ค่าพลัง build · การตาย · มูลค่าคลัง\nไม่มีชื่อตัวละครหรือชื่อบัญชี', bg=CARD, fg=DIM, font=(FONT, 11), justify='left', wraplength=560).pack(anchor='w', pady=(10, 0))
+        self.said = tk.Label(self, bg=CARD, font=(FONT, 12, 'bold'), justify='left', wraplength=560)
+        self.said.pack(anchor='w', pady=(12, 0))
+        r = tk.Frame(self, bg=CARD)
+        r.pack(fill='x', pady=(16, 0))
+        theme.Button(r, text='คัดลอก', command=self.copy, size=14, pady=8, padx=34).pack(side='right')
+        theme.Button(r, text='บันทึกเป็นไฟล์', command=self.file, size=13, pady=8, padx=18, bg=SOFT, fg=TEXT, bold=False).pack(side='right', padx=8)
+        theme.round_off(self, 16, BG)
+        self.pick(self.span)
+        self.shade.bind('<Button-1>', lambda _: self.close())
+        self.bind('<Escape>', lambda _: self.close())
+        self.place(relx=.5, rely=.47, anchor='center')
+        self.lift()
+        self.focus_force()
+
+    def pick(self, span):
+        self.span = span
+        for w in self.row.winfo_children():
+            w.destroy()
+        for name in export.SPANS:
+            on = name == span
+            theme.Button(self.row, text=name, command=lambda name=name: self.pick(name), size=13, pady=5, padx=16, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(0, 6))
+        self.make()
+
+    def make(self):
+        self.made, n = self.log.text(self.span, self.every.get())
+        long = len(self.made) > LONG
+        put(self.said, f'{n} แมพ · {len(self.made):,} ตัวอักษร' + (' · ยาวมาก แชตบางตัวรับไม่หมด ใช้ "บันทึกเป็นไฟล์" แล้วแนบแทน' if long else ''), GOLD if long or not n else TEXT)
+
+    def copy(self):
+        self.clipboard_clear()
+        self.clipboard_append(self.made)
+        put(self.said, '✓ คัดลอกแล้ว ไปวางในแชต AI ได้เลย', GREEN)
+
+    def file(self):
+        name = filedialog.asksaveasfilename(parent=self, defaultextension='.md', initialfile=time.strftime('poe2-farm-%Y-%m-%d.md'), filetypes=[('Markdown', '*.md'), ('Text', '*.txt')])
+        if not name:
+            return
+        try:
+            with open(name, 'w', encoding='utf-8') as f:
+                f.write(self.made)
+            put(self.said, '✓ บันทึกแล้ว แนบไฟล์นี้ในแชต AI ได้เลย', GREEN)
+        except OSError as e:
+            put(self.said, f'บันทึกไม่ได้: {e}', RED)
+
+    def close(self):
+        self.shade.destroy()
+        self.destroy()
+
+
+LONG = 60000    # letters; more than many chats take in one message
+
+
 class Log:
     """The page with the log of all maps."""
 
@@ -707,6 +830,8 @@ class Log:
         self.stage.pack(fill='both', expand=True)
         self.wealth = None      # wealth.Wealth, once the league is known
         self.every = False      # or 'stash': the worth of the stash; the log of all maps in place of that of the farms; the two are never added up
+        self.falls = self.hero = lambda: ()       # the deaths that were recorded; (numbers, class) of the player's build
+        self.sheet = None       # the open sheet for an AI
         self.whole, self.seen = False, 0       # shows loot and costs of the days in place of the maps; how far it is scrolled
         self.view, self.at, self.only, self.day = None, 0, None, None       # view: a Rec, or (title, [Rec]); at: first map on the page; only: (farm, set) to show; day: likewise
         rounds.log = self
@@ -751,6 +876,8 @@ class Log:
         d = r.d
         b = self.bar(self.rounds.title(d))
         tk.Label(b, text=f'{d["map"]} · {time.strftime("%d/%m/%Y %H:%M", time.localtime(d["start"]))}', bg=BG, fg=TEXT, font=(FONT, 13)).pack(side='left', padx=12)
+        if d.get('was'):
+            tk.Label(b, text=f'เวลาประมาณ · ของเดิม {clock(d["was"][1])} มีช่วงที่ไม่ได้เล่น', bg=BG, fg=DIM, font=(FONT, 11)).pack(side='left')
         sure(b, 'ลบแมพนี้', lambda: (self.rounds.store.drop(r), self.go(None))).pack(side='right')
         self.rounds.record(self.frame, r, self.show)
 
@@ -775,6 +902,7 @@ class Log:
         if not recs:
             tk.Label(self.frame, text='ยังไม่มีบันทึก · เปิดเกมแล้วเข้าแมพ จะจดให้เอง' if self.every else 'ยังไม่มีบันทึก · กด "เริ่มฟาร์ม" ในแท็บฟาร์ม แล้วทุกแมพจะถูกจดไว้ที่นี่', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
+        theme.Button(bar, text='Export ให้ AI วิเคราะห์', command=self.open_sheet, size=11, pady=5, padx=14).pack(side='right', padx=(6, 0))
         waits = [(r, d) for r, d in store.waiting() if r in recs]
         if waits:
             theme.Button(bar, text=f'ผ่อนค้างอยู่ {len(waits)} ชิ้น ({x.money(sum(d["chaos"] for _, d in waits))})', command=self.show_waits, size=11, pady=5, bg=SOFT, fg=GOLD).pack(side='right')
@@ -825,6 +953,22 @@ class Log:
         for text, step, ok in (('เก่ากว่า →', room, self.at + room < len(shown)), ('← ใหม่กว่า', -room, self.at > 0)):
             if ok:
                 theme.Button(foot, text=text, command=lambda step=step: (setattr(self, 'at', self.at + step), self.show()), size=11, pady=4, bg=SOFT, fg=TEXT).pack(side='right', padx=2)
+
+    def open_sheet(self):
+        if not (self.sheet and self.sheet.winfo_exists()):
+            self.sheet = Export(self)
+
+    def text(self, span, every):
+        """(everything about the maps of a time, for an AI; number of maps)"""
+        page, w = self.rounds.page, self.wealth
+        recs = export.since(sorted(self.rounds.store.all(), key=lambda r: r.d['start']), export.SPANS[span])
+        stats, kind = self.hero() or ({}, '')
+        at = recs[0].d['start'] if recs else 0
+        days = {}
+        for t, chaos, *_ in w.d['points'] if w else ():
+            if t >= at - 86400:
+                days[export.day(t)] = chaos
+        return export.report(recs, page.rates(), export.choices(page), stats, kind, [d for d in self.falls() if d['time'] >= at], w and {'days': list(days.items()), 'items': w.items(page.prices())}, span, every), sum(r.d['count'] for r in recs)
 
     def looks(self, parent, cards):
         """The two buttons for cards or rows."""
@@ -1184,7 +1328,7 @@ class Log:
                 c.create_line(at, 16, at, high - 30, fill=EDGE, dash=(2, 4))
                 c.create_text(at, high - 14, text=f'{d[8:]}/{d[5:7]}', fill=DIM, font=(FONT, 10))
         line = [(px(p[0]), py(v)) for p, v in zip(points, ys)]
-        c.create_polygon([(line[0][0], high - 30), *line, (line[-1][0], high - 30)], fill='#2a2932', outline='')
+        c.create_polygon([(line[0][0], high - 30), *line, (line[-1][0], high - 30)], fill=SOFT, outline='')
         c.create_line(line, fill=ACCENT, width=2)
         for q in line if len(line) < 40 else line[-1:]:
             c.create_oval(q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3, fill=GOLD, outline='')

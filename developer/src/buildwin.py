@@ -19,9 +19,10 @@ from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 ROWS = 12       # versions in the list at once
 HOW = 'เทียบกับคนอื่น: build ที่วางไว้จะถูกเก็บให้เอง และจำว่าเทียบกับเวอร์ชันไหนของคุณ\n\nช่องลิงก์รับ: pobb.in, maxroll, pob.codes, poe2db, pastebin หรือโค้ด PoB\n\nตัวละครใน poe.ninja: เปิดหน้านั้น กดคัดลอกโค้ด PoB แล้วมาวางที่นี่'
 NINJA = 'poe.ninja ไม่เปิดให้โปรแกรมอื่นดึง build จากลิงก์: เปิดหน้านั้น กดคัดลอกโค้ด Path of Building แล้ววางโค้ดในช่องนี้แทน'
-RARE = {'unique': '#d98b4a', 'relic': '#d98b4a', 'rare': '#e8dc6a', 'magic': '#8f9bff', 'normal': '#d5d0df'}
+RARE = {'unique': theme.ink('#d98b4a'), 'relic': theme.ink('#d98b4a'), 'rare': theme.ink('#e8dc6a'), 'magic': theme.ink('#8f9bff'), 'normal': theme.ink('#d5d0df')}
 VIEWS = (('stats', 'ค่าพลัง'), ('gear', 'ของสวมใส่'), ('skills', 'สกิล'), ('nodes', 'Passive'))
-A, B, BOTH = '#7fc4ff', '#ffb46b', '#d9ccff'      # colours of the two sides, and of what both have
+SIDES = '#7fc4ff', '#ffb46b', '#d9ccff'
+A, B, BOTH = map(theme.ink, SIDES)      # colours of the two sides, and of what both have
 
 
 ICON = 22       # px
@@ -55,6 +56,14 @@ class Page:
         keys = [s[0] for s in builds.STATS] + ['skill']
         self.icons = {k: ImageTk.PhotoImage(sheet.crop((i * n, 0, i * n + n, n)).resize((ICON, ICON), Image.LANCZOS)) for i, k in enumerate(keys)}
         self.falls = deathwin.Falls(self)
+        self.heroes, self.naming = builds.Heroes(), False       # naming: the boxes for the name of a character are open
+        if not self.heroes.all:     # from before there was more than one
+            first = next((v for v in self.store.all if not v.get('guide')), None)
+            self.heroes.add(first and first['class'] or 'ตัวละคร 1', fresh=not first, profile=settings().get('profile') or next((v['link'] for v in self.store.all if not v.get('guide') and builds.PROFILE.match(v['link'])), ''))
+        for x, store in [(v, self.store) for v in self.store.all if not v.get('guide')] + [(d, self.falls.store) for d in self.falls.store.all]:
+            if x.get('hero') not in [h['id'] for h in self.heroes.all]:
+                x['hero'] = self.heroes.all[0]['id']
+                store.save()
         self.how = False        # how to copy from poe.ninja is shown
         for v in self.others:       # named before 2026.12.27.10, with the address as it is written in a link
             if '%' in v['name'] and v['link'] and v['name'].endswith(v['link'].split('?')[0].rstrip('/').rpartition('/')[2]):
@@ -63,8 +72,90 @@ class Page:
         self.show()
 
     pair = property(lambda self: self.pairs[self.duel])
-    own = property(lambda self: [v for v in self.store.all if not v.get('guide')])
+    own = property(lambda self: self.of(self.heroes.now))      # versions of the character that is chosen
     others = property(lambda self: [v for v in self.store.all if v.get('guide')])
+
+    def belongs(self, x, h):
+        """x: a version or a death. What is of nobody, as from an old copy of the file, goes to the first character."""
+        ids = [o['id'] for o in self.heroes.all]
+        return (x['hero'] if x.get('hero') in ids else ids[0]) == h['id']
+
+    def of(self, h):
+        return [v for v in self.store.all if not v.get('guide') and self.belongs(v, h)]
+
+    def deaths_now(self):
+        return [d for d in self.falls.store.all if self.belongs(d, self.heroes.now)]
+
+    # ---- characters
+
+    def pick_hero(self, h, show=True):
+        self.heroes.pick(h)
+        self.view = self.other = None
+        self.at, self.falls.at, self.said, self.pairs['self'] = 0, 0, ('', DIM), [None, None]
+        if show:
+            self.show()
+
+    def played(self, name):
+        """The log of the game told the name of a character. Only one that the player gave here counts: it may be of somebody in the party."""
+        h = next((h for h in self.heroes.all if h['game'] and h['game'].lower() == name.lower()), None)
+        if h and h is not self.heroes.now:
+            self.pick_hero(h, False)
+            return h
+
+    def new_hero(self):
+        self.pick_hero(self.heroes.add(f'ตัวละคร {len(self.heroes.all) + 1}', fresh=True), False)
+        self.naming = True
+        self.show()
+
+    def drop_hero(self, h):
+        for v in self.of(h):
+            self.store.all.remove(v)
+        self.store.save()
+        for d in [d for d in self.falls.store.all if self.belongs(d, h)]:
+            self.falls.store.drop(d)
+        self.heroes.drop(h)
+        self.naming = False
+        self.pick_hero(self.heroes.now)
+
+    def name_hero(self, h, key, text):
+        text = text.strip()
+        if text != h[key] and (text or key != 'name'):
+            h[key] = text
+            h.pop('fresh' if key == 'name' else '', None)
+            self.heroes.save()
+
+    def move(self, v, h):
+        """A version to another character"""
+        v['hero'] = h['id']
+        self.store.save()
+        self.pick_hero(h, False)
+        self.view = v
+        self.say(f'ย้ายไปที่ {h["name"]} แล้ว', GREEN)
+
+    def crowd(self):
+        """The row with the characters"""
+        row, now = tk.Frame(self.frame, bg=BG), self.heroes.now
+        row.pack(fill='x', pady=(0, 6))
+        tk.Label(row, text='ตัวละคร', bg=BG, fg=DIM, font=(FONT, 12)).pack(side='left', padx=(0, 8))
+        for h in self.heroes.all:
+            on, n = h is now, len(self.of(h))
+            theme.Button(row, text=cut(h['name'], 22) + (f'  {n}' if n else ''), command=lambda h=h: self.pick_hero(h), size=12, pady=5, padx=14, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(0, 6))
+        theme.Button(row, text='+ เพิ่มตัวละคร', command=self.new_hero, size=11, pady=5, padx=12, bg=SOFT, fg=ACCENT).pack(side='left', padx=(4, 6))
+        theme.Button(row, text='เสร็จ' if self.naming else 'แก้ชื่อ / ลบ', command=lambda: (setattr(self, 'naming', not self.naming), self.show()), size=11, pady=5, padx=12, bg=SOFT, fg=TEXT).pack(side='left')
+        theme.help(row, 'แต่ละตัวละครมีเวอร์ชัน ลิงก์ poe.ninja และบันทึกการตายของตัวเอง\nตัวที่เลือกอยู่ใช้แนะนำแมพที่ควรเลี่ยงด้วย\n\nวาง build คนละอาชีพ โปรแกรมแยกเป็นตัวละครใหม่ให้เอง\nใส่ชื่อในเกมไว้ จะสลับตัวละครให้เองเมื่อตัวนั้นเลเวลอัปหรือตาย (log ของเกมบอกชื่อแค่ตอนนั้น)', padx=8)
+        if not self.naming:
+            return
+        f = theme.card(self.frame, padx=14, pady=8)
+        f.pack(fill='x', pady=(0, 8))
+        for key, label, w in (('name', 'ชื่อที่แสดง', 24), ('game', 'ชื่อในเกม (ไม่บังคับ)', 24)):
+            tk.Label(f, text=label, bg=CARD, fg=DIM, font=(FONT, 12)).pack(side='left', padx=(0, 6))
+            e = entry(f, now[key], w)
+            e.configure(justify='left')
+            e.pack(side='left', padx=(0, 16), ipady=3)
+            e.bind('<FocusOut>', lambda _, e=e, key=key: self.name_hero(now, key, e.get()))
+            e.bind('<Return>', lambda _, e=e, key=key: (self.name_hero(now, key, e.get()), setattr(self, 'naming', False), self.show()))
+        if len(self.heroes.all) > 1:
+            sure(f, 'ลบตัวละครนี้และทุกเวอร์ชัน', lambda: self.drop_hero(now)).pack(side='right')
 
     def say(self, text, colour):
         self.said = text, colour
@@ -106,7 +197,8 @@ class Page:
                     self.source = link[0]
                     self.say('ได้ลิงก์แล้ว เหลือโค้ดอีกอย่าง ทำขั้นที่ 2 ด้านล่าง', GOLD)
             else:
-                self.save_settings(profile=link[0])
+                self.heroes.now['profile'] = link[0]
+                self.heroes.save()
                 self.say(NINJA + ' (จำลิงก์ตัวละครไว้ที่ปุ่ม "เปิด poe.ninja" แล้ว)', GOLD)
         elif 'poe.ninja' in text[:60]:
             self.say(NINJA, GOLD)
@@ -159,12 +251,27 @@ class Page:
             self.meet()
             self.say(f'เก็บไว้แล้ว: {v["name"]}', GREEN)
             return
-        last = next(iter(self.own), None)
-        if last and last['stats'] == got['stats']:
+        link = link or (page[0] if page else '')
+        h, more, kind = self.heroes.now, '', got.get('class') or ''
+        its = lambda h: next((v['class'] for v in self.of(h) if v['class']), '')       # the class of its newest version
+        same = next((v for h in self.heroes.all for v in self.of(h)[:1] if v['stats'] == got['stats']), None)
+        if same:
+            self.pick_hero(next(h for h in self.heroes.all if self.belongs(same, h)), False)
             self.say('เหมือนเวอร์ชันล่าสุดทุกค่า จึงไม่ได้เพิ่ม', GOLD)
             return
-        self.view, self.other, self.at = self.store.add(got, '', link or (page[0] if page else (self.settings().get('profile') or next((v['link'] for v in self.own if builds.PROFILE.match(v['link'])), '')) if got['source'] == 'poe.ninja' else '')), None, 0
-        self.say(f'บันทึกแล้ว อ่านได้ {len(got["stats"])} ค่า {len(got["skills"])} สกิล · ตั้งชื่อเวอร์ชันได้ด้านล่าง', GREEN)
+        if builds.other_hero(its(h), kind):
+            there = next((x for x in self.heroes.all if its(x) == kind), None)
+            h = there or self.heroes.add(kind)
+            more = f' · คนละอาชีพกับตัวเดิม จึงเก็บไว้ที่ {h["name"]}' + ('' if there else ' (ตัวละครใหม่)') + ' ย้ายได้ที่ช่อง "ตัวละคร"'
+            self.pick_hero(h, False)
+        elif not self.of(h) and kind and h.get('fresh'):
+            h['name'] = kind
+        if page or link and builds.PROFILE.match(link):
+            h['profile'] = link
+        self.heroes.save()
+        self.naming = False
+        self.view, self.other, self.at = self.store.add({**got, 'hero': h['id']}, f'เวอร์ชัน {len(self.of(h)) + 1}', link or (h['profile'] if got['source'] == 'poe.ninja' else '')), None, 0
+        self.say(f'บันทึกแล้ว อ่านได้ {len(got["stats"])} ค่า {len(got["skills"])} สกิล · ตั้งชื่อเวอร์ชันได้ด้านล่าง' + more, GREEN)
 
     def pick(self, v):
         self.view, self.other = v, None
@@ -213,9 +320,10 @@ class Page:
             on = (duel, falling) == (self.duel, self.falling)
             theme.Button(bar, text=text, command=lambda duel=duel, falling=falling: self.turn(duel, falling), size=13, pady=5, padx=16, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(0, 6))
         theme.help(bar, deathwin.HOW if self.falling else HOW, padx=4)
+        self.crowd()
         if self.falling:
             return self.falls.draw(self.frame)
-        profile = self.settings().get('profile') or next((v['link'] for v in all if builds.PROFILE.match(v['link'])), None)
+        profile = self.heroes.now['profile']
         if profile:
             theme.Button(bar, text='เปิด poe.ninja ↗', command=lambda: webbrowser.open(profile), size=12, pady=6, bg=SOFT, fg=TEXT).pack(side='right', padx=(6, 0))
         if not self.duel:
@@ -545,7 +653,7 @@ class Page:
         r.pack(fill='x', pady=(0, 6))
         for text, ink in says:
             tk.Label(r, text='● ' + text, bg=CARD, fg=ink, font=(FONT, 12, 'bold')).pack(side='left', padx=(0, 14))
-        tree = treewin.View(parent, w, h, x, y, (A, B, BOTH), self.seen[1] if self.seen[0] == looked else None, lambda at: setattr(self, 'seen', (looked, at)))
+        tree = treewin.View(parent, w, h, x, y, SIDES, self.seen[1] if self.seen[0] == looked else None, lambda at: setattr(self, 'seen', (looked, at)))
         tree.pack()
         theme.Button(r, text='พอดีจอ', command=tree.whole, size=11, pady=4, padx=10, bg=SOFT, fg=TEXT).pack(side='right')
         tk.Label(r, text='ลาก = เลื่อน · ล้อ = ซูม', bg=CARD, fg=DIM, font=(FONT, 11)).pack(side='right', padx=10)
@@ -583,7 +691,7 @@ class Page:
             c = theme.card(f, padx=12, pady=5, bg=theme.ON if on else CARD)
             c.pack(fill='x', pady=(0, 5))
             tk.Label(c, text=cut(v['name'], 26), bg=c['bg'], fg='#ffffff' if on else TEXT, font=(FONT, 12, 'bold'), width=28, anchor='w').pack(anchor='w')
-            tk.Label(c, text=time.strftime('%d/%m %H:%M', time.localtime(v['time'])) + f' · Life {builds.short(s.get("life", 0))} · DPS {builds.short(s.get("dps", 0))}', bg=c['bg'], fg='#d9c9ff' if on else DIM, font=(FONT, 10)).pack(anchor='w')
+            tk.Label(c, text=time.strftime('%d/%m %H:%M', time.localtime(v['time'])) + f' · Life {builds.short(s.get("life", 0))} · DPS {builds.short(s.get("dps", 0))}', bg=c['bg'], fg='#ffeaf6' if on and theme.LIGHT else '#d9c9ff' if on else DIM, font=(FONT, 10)).pack(anchor='w')
             for w in (c, *c.winfo_children()):
                 w.configure(cursor='hand2')
                 w.bind('<Button-1>', lambda _, v=v: self.pick(v))
@@ -615,6 +723,13 @@ class Page:
         a.pack(fill='x', pady=(6, 0))
         who = ' '.join(x for x in (v['class'], f'เลเวล {v["level"]}' if v['level'] else '') if x)
         tk.Label(a, text=' · '.join(x for x in (who, time.strftime('%d/%m/%Y %H:%M', time.localtime(v['time'])), 'จาก ' + v['source']) if x), bg=CARD, fg=TEXT, font=(FONT, 12)).pack(side='left')
+        crowd = self.heroes.all
+        if len(crowd) > 1:
+            tk.Label(a, text='ตัวละคร', bg=CARD, fg=DIM, font=(FONT, 12)).pack(side='left', padx=(18, 6))
+            m = theme.Combobox(a, state='readonly', values=[h['name'] for h in crowd], width=20, font=(FONT, 11))
+            m.current(crowd.index(self.heroes.now))
+            m.pack(side='left')
+            m.bind('<<ComboboxSelected>>', lambda _: crowd[m.current()] is not self.heroes.now and self.move(v, crowd[m.current()]))
         rest = [o for o in all if o is not v]
         if rest:
             names = [f'{cut(o["name"], 26)}  ({time.strftime("%d/%m %H:%M", time.localtime(o["time"]))})' for o in rest]

@@ -11,8 +11,8 @@ from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
 SORT = {'น่าจะขึ้น': 'up', 'น่าจะลง (ควรขาย)': 'down', 'ราคานิ่ง': 'calm', 'ซื้อขายเยอะ': 'trade'}
 PRICE = {'ทุกราคา': 1e9, 'ไม่เกิน 10 div': 10, 'ไม่เกิน 1 div': 1, 'ไม่เกิน 0.2 div': .2}
-COLOUR = {'up': GREEN, 'down': RED, 'risk': '#ffb454', 'flat': DIM}
-TRUST = {'some': ('วันนี้ตัวคาดการณ์พอมีสัญญาณ', GREEN), 'weak': ('วันนี้สัญญาณอ่อน อย่าลงหนัก', '#ffb454'), 'none': ('วันนี้เดาไม่ได้ดีกว่า "ราคาเท่าเดิม" อย่าเก็งตาม', RED)}
+COLOUR = {'up': GREEN, 'down': RED, 'risk': theme.ink('#ffb454'), 'flat': DIM}
+TRUST = {'some': ('วันนี้ตัวคาดการณ์พอมีสัญญาณ', GREEN), 'weak': ('วันนี้สัญญาณอ่อน อย่าลงหนัก', theme.ink('#ffb454')), 'none': ('วันนี้เดาไม่ได้ดีกว่า "ราคาเท่าเดิม" อย่าเก็งตาม', RED)}
 ROWS = 9
 
 

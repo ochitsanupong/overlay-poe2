@@ -1,33 +1,49 @@
 """Looks of the program: violet on near black after www.co2dev.com, or dark blue with lines from violet to green and corners of metal."""
+import colorsys
 import ctypes
 import pathlib
 import tkinter as tk
 import tkinter.font
+import types
+import weakref
 from tkinter import ttk
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageTk
 
+import looks
 import tongue
 
-BG, CARD, TEXT, DIM = '#0e0e11', '#1a1a20', '#f1eff5', '#a59fb4'
-ACCENT, GREEN, RED, BLUE, GOLD = '#cdbdff', '#5fe07a', '#ff7a7a', '#9bb4ff', '#ffc857'
-EDGE, SOFT, ON = '#2d2a38', '#272631', '#7a26d6'
-PILL = '#8e2de2', '#6900b3'      # a main button, from left to right
-WELL = '#0b0b0e'        # boxes to type in
-RAISED = '#22212b'      # what lies on a card
-MARKED = '#34323f'      # a card that was picked
-RIM = None      # line around a button that is not on
+LOOK = tongue.LOOK if tongue.LOOK in looks.SETS else 'violet'
+LIGHT, LINED = LOOK in looks.LIGHT, LOOK != 'violet'        # LINED: cards have a line that changes its colour
+its = looks.colours(LOOK)
+BG, CARD, TEXT, DIM, ACCENT, GREEN, RED, BLUE, GOLD, EDGE, SOFT, ON = (its[k] for k in looks.KEYS[:12])
+PILL = its['FROM'], its['TO']      # a main button, from left to right
+WELL = its['WELL']          # boxes to type in
+RAISED = its['RAISED']      # what lies on a card
+MARKED = its['MARKED']      # a card that was picked
+RIM = its['RIM']            # line around a button that is not on
+GLOWS = 'flame', 'exile', 'neon'        # every card is like the main one
+LEFT, RIGHT, METAL = its.get('LEFT'), its.get('RIGHT'), looks.CORNERS.get(LOOK, (196, 158, 92))     # of the line around a card, and of the corners
+NAMES = 'BG', 'CARD', 'TEXT', 'DIM', 'ACCENT', 'GREEN', 'RED', 'BLUE', 'GOLD', 'EDGE', 'SOFT', 'ON', 'WELL', 'RAISED', 'MARKED'
+night = types.SimpleNamespace(**looks.colours('violet' if LIGHT else LOOK))      # for what lies over the game: that is dark in every look
 
-LOOKS = {'ม่วงดำ (เดิม)': 'violet', 'ม่วงเขียว เรียบ': 'calm', 'ม่วงเขียว กรอบเรืองแสง มุมทอง': 'flame'}
-LOOK = tongue.LOOK if tongue.LOOK in LOOKS.values() else 'violet'
-LINED = LOOK != 'violet'        # cards have a line that changes its colour
-LEFT, RIGHT, METAL = (112, 84, 190), (52, 176, 132), (196, 158, 92)     # of that line, and of the corners
-if LINED:
-    BG, CARD, TEXT, DIM = '#0b0d17', '#121a24', '#f2f5f7', '#98a3b3'
-    ACCENT, GREEN, RED, BLUE, GOLD = '#c3a6ff', '#5fe3a1', '#ff7d7d', '#8fd0f5', '#f0c46c'
-    EDGE, SOFT, ON = '#26433f', '#1e2a36', '#6a3fd0'
-    PILL = '#7440dc', '#1c8f7c'
-    WELL, RAISED, MARKED, RIM = '#080c13', '#1a2531', '#22384a', '#33505a'
+
+def fill(colour):
+    """For large areas of a chart: softer than the same colour in letters"""
+    return looks.mix(colour, CARD, .45) if LIGHT else colour
+
+
+def dark(colour):
+    """A colour of this look as it is over the game"""
+    return next((getattr(night, k) for k in NAMES if globals()[k] == colour), colour) if LIGHT else colour
+
+
+def ink(colour):
+    """A light colour for letters, dark enough to be read where the page is light"""
+    if not LIGHT:
+        return colour
+    h, l, s = colorsys.rgb_to_hls(*(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    return '#%02x%02x%02x' % tuple(round(v * 255) for v in colorsys.hls_to_rgb(h, min(l, .36 if s > .5 else .42), min(s, .62)))
 
 
 def own_font():
@@ -44,6 +60,8 @@ def own_font():
 FONT = own_font()
 
 
+MOVING = LOOK in looks.MOVING
+cards, pills = weakref.WeakSet(), weakref.WeakSet()      # for glow.py: what is there to light up
 drawn = {}      # pictures of buttons and sizes of texts are made once
 texts = {}
 
@@ -65,7 +83,10 @@ def draw_rounded(w, h, r, fill, back, edge=None):
         ImageDraw.Draw(mask).rounded_rectangle((s, s, w * s - s - 1, h * s - s - 1), r * s, fill=255)
         across = Image.linear_gradient('L').rotate(90).resize(im.size)
         im.paste(Image.composite(Image.new('RGB', im.size, fill[1]), Image.new('RGB', im.size, fill[0]), across), (0, 0), mask)
-        return ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
+        im = im.resize((w, h), Image.LANCZOS)
+        out = ImageTk.PhotoImage(im)
+        out.im = im
+        return out
     ImageDraw.Draw(im).rounded_rectangle((s, s, w * s - s - 1, h * s - s - 1), r * s, fill=fill, outline=edge or fill, width=2 * s if edge else 0)
     return ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
 
@@ -120,7 +141,7 @@ def corner(r, back, fill, edge, wide, spot):
 def round_off(w, r=12, back=None, edge=None, ends=None):
     """Gives any widget round corners: a small picture on each of the four. back: colour around it; edge: of its line, None: as its highlight, '' for no line; ends: (left, right) colours where the box has other ones there"""
     for c in tk.Misc.winfo_children(w):     # from before, in another colour
-        if getattr(c, 'corner', False):
+        if getattr(c, 'corner', False) and c is not getattr(w, 'under', None):
             c.destroy()
     back, fill = back or w.master['bg'], w['bg'] if 'bg' in w.keys() else CARD
     wide = int(str(w['highlightthickness'])) if 'highlightthickness' in w.keys() else 1
@@ -147,7 +168,10 @@ def frame_masks(w, h, r, glow):
     ImageDraw.Draw(line).rounded_rectangle(box, r * s, outline=255, width=round(1.4 * s))
     ImageDraw.Draw(inside).rounded_rectangle(box, r * s, fill=255)
     line, inside = (m.resize((w, h), Image.LANCZOS) for m in (line, inside))
-    return line, ImageChops.multiply(line.filter(ImageFilter.GaussianBlur(3)), inside) if glow else None, inside
+    shine = line.filter(ImageFilter.GaussianBlur(3)) if glow else None
+    if glow and MOVING:     # brighter, and it reaches farther in
+        shine = ImageChops.add(shine, line.filter(ImageFilter.GaussianBlur(3.6)).point(lambda v: min(255, round(v * 1.25))))
+    return line, ImageChops.multiply(shine, inside) if glow else None, inside
 
 
 def stretch(m, w, h):
@@ -185,16 +209,21 @@ def panel(w, h, r, back, fill, glow, metal):
         c = drawn['metal']
         for x, y, m in ((0, 0, c), (w - n, 0, c.transpose(Image.FLIP_LEFT_RIGHT)), (0, h - n, c.transpose(Image.FLIP_TOP_BOTTOM)), (w - n, h - n, c.transpose(Image.ROTATE_180))):
             im.paste(METAL, (x, y, x + n, y + n), m)
-    return ImageTk.PhotoImage(im)
+    out = ImageTk.PhotoImage(im)
+    if MOVING:
+        out.im = im
+    return out
 
 
 class Card(tk.Frame):
     """A round box. Its corners do not count as children, so a page can clear or bind what is in it. main: the one of a page that may stand out"""
 
-    def __init__(self, parent, r=15, edge=EDGE, main=False, **k):
+    def __init__(self, parent, r=20 if LIGHT else 15, edge=EDGE, main=False, **k):
         super().__init__(parent, **{'bg': CARD, 'highlightthickness': 1, 'highlightbackground': edge, 'highlightcolor': edge, **k})
         self.r, self.main, self.under, self.drawn = r, main, None, None
         round_off(self, r)
+        if MOVING:
+            cards.add(self)
         if LINED:
             self.under = tk.Label(self, bd=0, padx=0, pady=0, highlightthickness=0, bg=self['bg'])
             self.under.corner = True
@@ -215,7 +244,7 @@ class Card(tk.Frame):
                 for c in super().winfo_children():
                     if getattr(c, 'picture', None) and c is not self.under and getattr(c, 'corner', False):
                         c.place_forget()
-                self.under.picture = panel(w, h, self.r, self.master['bg'], self['bg'], LOOK == 'flame' or self.main, LOOK == 'flame' or self.main)
+                self.under.picture = panel(w, h, self.r, self.master['bg'], self['bg'], LOOK in GLOWS or self.main, LOOK in looks.METAL and (LOOK in GLOWS or self.main))
                 self.under.configure(image=self.under.picture)
                 self.under.place(x=0, y=0, relwidth=1, relheight=1, bordermode='outside')
                 self.under.lower()
@@ -241,7 +270,7 @@ class Combobox(ttk.Combobox):
 
 class Banner(tk.Frame):
     """One large line that says what to do now, and a small one under it. Green all over when all is well."""
-    WELL = '#153d20'
+    WELL, BIG, SMALL = (looks.mix(CARD, GREEN, .17), GREEN, looks.mix(GREEN, DIM, .5)) if LIGHT else ('#153d20', '#8df5a2', '#bfe8c8')
 
     def __init__(self, parent, size, small, r=12, pady=8):
         super().__init__(parent, bg=SOFT, pady=pady)
@@ -255,8 +284,8 @@ class Banner(tk.Frame):
             return
         old, self.said = self.said, (text, colour, small)
         back = self.WELL if colour == GREEN else SOFT
-        self.big.configure(text=text, fg='#8df5a2' if colour == GREEN else colour, bg=back)
-        self.little.configure(text=small, fg='#bfe8c8' if colour == GREEN else DIM, bg=back)
+        self.big.configure(text=text, fg=self.BIG if colour == GREEN else colour, bg=back)
+        self.little.configure(text=small, fg=self.SMALL if colour == GREEN else DIM, bg=back)
         if bool(small) != bool(self.little.winfo_manager()):
             self.little.pack() if small else self.little.pack_forget()
         if not old or back != self['bg']:
@@ -290,6 +319,8 @@ class Button(tk.Label):
         self.back, self.ink, self.drawn = parent['bg'], fg, None
         super().__init__(parent, text=text, bg=self.back, fg=fg, font=(FONT, size, 'bold' if bold else 'normal'), compound='center', padx=0, pady=0, bd=0, cursor='hand2', **k)
         self.pad = padx, pady
+        if MOVING:
+            pills.add(self)
         self.fit()
         self.bind('<Configure>', lambda e: self.paint())
         self.bind('<Enter>', lambda e: self.hover(True))
@@ -308,14 +339,18 @@ class Button(tk.Label):
     def paint(self, fresh=False):
         w = self.need[0] if fresh or self.winfo_width() <= 1 else max(self.winfo_width(), 8)
         fill = self.fill if self.enabled else SOFT
-        lit = lambda c: '#%02x%02x%02x' % tuple(min(255, int(v // 256 * 1.18) + 6) for v in self.winfo_rgb(c)) if self.over and self.enabled else c
+        lit = lambda c: '#%02x%02x%02x' % tuple(min(255, int(v // 256 * (.95 if LIGHT else 1.18)) + 6 * (not LIGHT)) for v in self.winfo_rgb(c)) if self.over and self.enabled else c
         fill = tuple(lit(c) for c in PILL) if fill == ON else lit(fill)
         key = w, self.need[1], fill
         if key != self.drawn:
             self.drawn = key
             self.picture = rounded(w, self.need[1], self.need[1] // 2, fill, self.back, self.edge or (RIM if self.fill == SOFT else None))
             tk.Label.configure(self, image=self.picture, width=self.need[0], height=self.need[1])      # asks for what the text needs, however wide it is drawn
-        tk.Label.configure(self, fg=self.ink if self.enabled else DIM)
+        ink = self.ink
+        if LIGHT:       # white letters on a colour, dark ones on what is pale, whatever was asked for
+            pale = sum(self.winfo_rgb(self.fill)) > 3 * 45000
+            ink = TEXT if pale and ink == '#ffffff' else '#ffffff' if not pale and ink == TEXT else ink
+        tk.Label.configure(self, fg=ink if self.enabled else DIM)
 
     def hover(self, on):
         self.over = on
@@ -357,7 +392,7 @@ def shade(root):
         import soft     # the window's own picture, not the screen's
         got = soft.Win().snap(root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height(), window=int(root.wm_frame(), 16))
         im = Image.fromarray(got[:, :, [2, 1, 0]])
-        w.im = ImageTk.PhotoImage(im.point([v * 3 // 10 for v in range(256)] * 3))
+        w.im = ImageTk.PhotoImage(im.point([v * 7 // 10 for v in range(256)] * 3 if LIGHT else [v * 3 // 10 for v in range(256)] * 3))
         w.configure(image=w.im)
     except (AttributeError, OSError, ValueError, TypeError, MemoryError):      # then it is just dark
         pass
@@ -472,7 +507,7 @@ def tick(size, full, back):
     s = 8
     im = Image.new('RGB', (size * s, size * s), back)
     d, n = ImageDraw.Draw(im), size * s
-    d.rounded_rectangle((s, s, n - s - 1, n - s - 1), 4 * s, fill=ON if full else SOFT, outline=ACCENT if full else '#55525f', width=s)
+    d.rounded_rectangle((s, s, n - s - 1, n - s - 1), 4 * s, fill=ON if full else SOFT, outline=ACCENT if full else '#c3b1cd' if LIGHT else '#55525f', width=s)
     if full:
         d.line([(n * .28, n * .52), (n * .44, n * .68), (n * .73, n * .34)], fill='#ffffff', width=round(1.9 * s), joint='curve')
     return ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
@@ -498,7 +533,7 @@ def dark_title(root):
     try:
         root.update_idletasks()
         h, c = ctypes.c_void_p(int(root.wm_frame(), 16)), lambda x: int(x[5:7] + x[3:5] + x[1:3], 16)
-        for what, value in ((20, 1), (35, c(BG)), (36, c(TEXT)), (34, c(EDGE))):
+        for what, value in ((20, int(not LIGHT)), (35, c(BG)), (36, c(TEXT)), (34, c(EDGE))):
             ctypes.windll.dwmapi.DwmSetWindowAttribute(h, what, ctypes.byref(ctypes.c_int(value)), 4)
     except (AttributeError, OSError, ValueError, tk.TclError):
         pass

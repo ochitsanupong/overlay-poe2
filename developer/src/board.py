@@ -12,7 +12,7 @@ import theme
 from theme import ACCENT, BLUE, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
 WIDTH = 450
-KINDS = {'loot': GREEN, 'rich': GOLD, 'map': BLUE, 'area': DIM, 'death': RED, 'level': ACCENT, 'price': '#c9b8ee', 'note': DIM}
+KINDS = {'loot': GREEN, 'rich': GOLD, 'map': BLUE, 'area': DIM, 'death': RED, 'level': ACCENT, 'price': theme.ink('#c9b8ee'), 'note': DIM}
 LINES = 500
 SETTLE = 5      # s after coming into a map from town: what the bag shows then was put there in town
 
@@ -107,7 +107,7 @@ class Board:
         self.log = tk.Text(c, width=10, height=5, bg=CARD, fg=TEXT, font=(FONT, 11), relief='flat', wrap='word', highlightthickness=0, spacing1=1, spacing3=1, state='disabled', cursor='arrow')
         self.log.pack(fill='both', expand=True, pady=(2, 0))
         for w in (self.log, self.moves):
-            w.tag_configure('time', foreground='#746e84')
+            w.tag_configure('time', foreground=theme.ink('#746e84'))
             w.tag_configure('up', foreground=GREEN)
             w.tag_configure('down', foreground=RED)
             w.tag_configure('dim', foreground=DIM)
@@ -158,7 +158,7 @@ class Board:
             self.live.grid_remove()
             return
         self.live.grid()
-        x, r = self.rounds, self.rounds.store.live
+        x, r = self.rounds, self.rounds.current
         auto = now['farm'] == farm.AUTO.key
         got = x.store.session() if auto else ()
         show(self.what, x.title(now) + (f' · {len(got)} แมพ' if got else ''))
@@ -262,7 +262,7 @@ class Board:
             self.loot.out = False       # the next look in town shows what this map gave
         v = j.now
         show(self.area, f'{v.name} · เลเวล {v.level}' if v else 'รอเข้าโซนใหม่' if ok else 'ยังไม่ได้อ่าน log')
-        show(self.map[0], journal.clock(v.time(now)) if v and j.in_map else '–')
+        show(self.map[0], ('❚❚ ' if self.rounds and self.rounds.asleep else '') + journal.clock(v.time(now)) if v and j.in_map else '–')
         show(self.map[1], str(len(j.done)))
         show(self.map[2], journal.clock(j.average()) if j.done else '–')
         show(self.map[3], str(j.deaths))
@@ -282,12 +282,12 @@ class Board:
         c.delete('all')
         w, h = c.winfo_width(), 64
         if len(values) < 2:
-            c.create_text(w / 2, h / 2, text='กราฟมูลค่ากระเป๋าจะขึ้นเมื่อเปิดกระเป๋า (กด i)', fill='#746e84', font=(FONT, 9))
+            c.create_text(w / 2, h / 2, text='กราฟมูลค่ากระเป๋าจะขึ้นเมื่อเปิดกระเป๋า (กด i)', fill=theme.ink('#746e84'), font=(FONT, 9))
             return
         low, high = min(values), max(values)
         span = high - low or 1
         points = [(4 + (w - 8) * i / (len(values) - 1), h - 6 - (h - 14) * (v - low) / span) for i, v in enumerate(values)]
-        c.create_polygon([(4, h), *points, (w - 4, h)], fill='#2a2932', outline='')
+        c.create_polygon([(4, h), *points, (w - 4, h)], fill=SOFT, outline='')
         c.create_line(points, fill=ACCENT, width=2)
         x, y = points[-1]
         c.create_oval(x - 3, y - 3, x + 3, y + 3, fill=GOLD, outline='')

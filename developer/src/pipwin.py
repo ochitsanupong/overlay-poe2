@@ -14,7 +14,9 @@ import runs
 import theme
 from journal import clock
 from runwin import cut
-from theme import ACCENT, CARD, DIM, EDGE, FONT, GOLD, GREEN, RED, SOFT, TEXT
+from theme import FONT
+
+ACCENT, CARD, DIM, EDGE, GOLD, GREEN, RED, SOFT, TEXT = (getattr(theme.night, k) for k in ('ACCENT', 'CARD', 'DIM', 'EDGE', 'GOLD', 'GREEN', 'RED', 'SOFT', 'TEXT'))      # dark in every look: it lies over the game
 
 SIZES = (.75, .9, 1, 1.2, 1.45, 1.75)
 CLEAR = .3, 1       # least and most of its strength
@@ -137,7 +139,7 @@ class Pip:
         self.page.bind('<ButtonPress-1>', self.press)
         self.page.bind('<B1-Motion>', self.drag)
         self.page.bind('<ButtonRelease-1>', self.drop)
-        w.on_wheel = lambda e: self.fade(.1 if e.delta > 0 else -.1)
+        w.on_wheel = lambda e=None: e and self.fade(.1 if e.delta > 0 else -.1)
         w.bind('<MouseWheel>', w.on_wheel)
         self.near, self.through, self.hint = False, None, False
         self.fill()
@@ -226,6 +228,7 @@ class Pip:
             top = 'pause', 'พักอยู่ ไม่นับของและเวลา', DIM
         else:
             text, colour = x.advice()
+            colour = theme.dark(colour)
             text = ' '.join(text.split('→')[-1].split()).replace('กด i 1 ครั้ง ให้บันทึกกระเป๋าก่อนเข้าแมพ', 'กด i บันทึกกระเป๋าก่อนเข้าแมพ')
             top = ('wait', 'ยังไม่เห็นโซนในเกม', DIM) if text.startswith('ยังไม่เห็นโซน') else ('done' if colour == GREEN else 'key' if 'กด i' in text else 'wait', text, colour)
         ink = lambda v: GREEN if v >= 0 else RED
@@ -265,7 +268,7 @@ class Pip:
             wide = px(WIDE - 16) / 7
             for i, (sign, _, _) in enumerate(self.tools()):
                 on, x = i == self.point, px(8) + wide * i
-                fill = theme.ON if on else SOFT
+                fill = theme.night.ON if on else SOFT
                 c.create_polygon(overlay.rounded(x + px(2), low + px(4), x + wide - px(2), low + px(LOW - 4), px(8)), smooth=True, fill=fill, outline='')
                 c.create_image(x + wide / 2, y, image=self.image(sign, 14, '#ffffff' if on else TEXT, fill))
             return

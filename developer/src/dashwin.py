@@ -36,6 +36,7 @@ def pillar(c, x0, x1, foot, top, **k):
     """A bar of the chart with a round end."""
     r = min((x1 - x0) / 2, 14, abs(top - foot))
     d = r if top > foot else -r
+    k['fill'] = theme.fill(k['fill'])
     c.create_polygon([x0, foot, x0, foot, x0, top - d, x0, top - d, x0, top, x0 + r, top, x0 + r, top, x1 - r, top, x1 - r, top, x1, top, x1, top - d, x1, top - d, x1, foot, x1, foot], smooth=True, **k)
 
 
@@ -46,6 +47,8 @@ class Dash:
         self.stage.pack(fill='both', expand=True)
         self.rounds, self.log, self.begin, self.open_day = rounds, log, begin, open_day
         self.frame, self.drawn, self.looked = None, None, 0
+        self.moved = lambda: None       # (change of a divine, hours) of the last day
+        self.convert = lambda: None     # opens the page that changes one currency into another
 
     def state(self):
         x, w = self.rounds, self.log.wealth
@@ -101,7 +104,10 @@ class Dash:
                  ('แมพวันนี้', str(n), TEXT, f'อยู่ในแมพ {clock(t.d["time"])}' if n else 'เข้าแมพแล้วจะนับเอง'),
                  ('กำไรต่อชั่วโมง', x.signed(t.net / hours) if hours > 1 / 12 else '–', ink(t.net) if hours > 1 / 12 else DIM, f'ทอง {runwin.gold(t.d["gold"])}' if n else 'ของวันนี้'),
                  ('มูลค่าคลัง', x.money(w.total(worth)) if w and w.d['tabs'] else '–', GOLD, f'วันนี้ {x.signed(moved)}' if moved is not None else 'เปิดแท็บใน Stash แล้วกดปุ่มอ่าน'),
-                 ('1 Divine', f'{rates["divine"]:.4g}c', TEXT, f'{rates["divine"] / rates["exalted"]:.0f} Exalted' if rates['exalted'] else '')]
+                 ('1 Divine', f'{rates["divine"]:.4g}c', TEXT, f'{rates["divine"] / rates["exalted"]:.0f} Exalted  ·  แปลงเงิน ›' if rates['exalted'] else 'แปลงเงิน ›')]
+        change = self.moved()
+        if change and abs(change[0]) >= .01:
+            cells[-1] = *cells[-1][:3], f'{"▲" if change[0] > 0 else "▼"} {abs(change[0]):.0%} ใน {change[1]:.0f} ชม.  ·  แปลงเงิน ›'
         row = tk.Frame(parent, bg=BG)
         row.pack(fill='x')
         for i, (name, big, colour, small) in enumerate(cells):
@@ -110,6 +116,9 @@ class Dash:
             c.grid(row=0, column=i, sticky='nsew', padx=(0 if not i else 4, 0 if i == len(cells) - 1 else 4))
             for text, fg, font in ((name, DIM, (FONT, 11)), (big, colour, (FONT, 21, 'bold')), (small, DIM, (FONT, 11))):
                 tk.Label(c, text=text, bg=CARD, fg=fg, font=font).pack(anchor='w')
+        for w in (c, *c.winfo_children()):      # the last one
+            w.configure(cursor='hand2')
+            w.bind('<Button-1>', lambda e: self.convert())
 
     # ---- profit by day
 

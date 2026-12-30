@@ -14,6 +14,10 @@ FADE, LAST, LATE = .16, .1, .12       # s: to a picture that was kept; to the pa
 P, U32 = ctypes.c_void_p, ctypes.c_uint32
 
 
+def GROUND():
+    return [int(theme.BG[i:i + 2], 16) for i in (5, 3, 1)]
+
+
 class Win:
     """The few calls into Windows"""
 
@@ -65,11 +69,11 @@ class Curtain(threading.Thread):
         self.start()
         self.ready.wait(1)
 
-    def up(self, rect, old, hold, over):
+    def up(self, rect, old, hold, over, bare=None):
         """Lies there, looking like `old`, when this returns True."""
         job = self.job = type('Job', (), {})()
         job.rect, job.old, job.goal, job.wait, job.shown, job.off, job.began = rect, old, None, False, threading.Event(), False, time.perf_counter()
-        job.till, job.over = job.began + hold, over
+        job.till, job.over, job.bare = job.began + hold, over, bare
         self.win.u.PostThreadMessageW(self.id, 0x8000, None, None)
         return job.shown.wait(.15) and not self.failed
 
@@ -117,7 +121,7 @@ class Curtain(threading.Thread):
                     goal, src, began, dark = job.goal, seen.copy(), t, None
                 elif not goal and job.wait and dark is None and t - job.began > LATE:
                     dark, src, began = np.full_like(now, 255), seen.copy(), t
-                    dark[:, :, :3] = [int(theme.BG[i:i + 2], 16) for i in (5, 3, 1)]
+                    dark[:, :, :3] = job.bare if job.bare is not None else GROUND()
                 if goal or dark is not None:
                     k = min(1, (t - began) / (goal[1] if goal else .1))
                     soft = k * k * (3 - 2 * k)
@@ -151,12 +155,26 @@ class Curtain(threading.Thread):
 class Fader:
     def __init__(self):
         self.on, self.job, self.curtain, self.win, self.root, self.kept, self.true = True, None, None, None, None, {}, False
+        self.behind = None      # for a look with a picture under the pages: gives (that part of it, how much the pages cover it)
 
     busy = property(lambda self: self.job is not None)
 
     @staticmethod
     def place(area):
         return area.winfo_rootx(), area.winfo_rooty(), area.winfo_width(), area.winfo_height()
+
+    def seen(self, rect):
+        """That part of the program as the player sees it, with the picture that lies under it"""
+        out = self.win.snap(*rect, window=int(self.root.wm_frame(), 16))
+        self.bare = None
+        under = self.behind and self.behind(rect)
+        if under and out[:, :, :3].any():
+            self.bare, thick = under
+            see = np.all(out[:, :, :3] == GROUND(), axis=2)
+            page = cv2.addWeighted(out[:, :, :3], thick, self.bare, 1 - thick, 0)
+            page[see] = self.bare[see]
+            out[:, :, :3] = page
+        return out
 
     def over(self, area, change, key=None, was=None):
         """change() is what changes it. key: its name, to keep a picture of it for the next time; was: the name of what is there now."""
@@ -179,7 +197,7 @@ class Fader:
                 self.win = Win()
                 self.curtain = Curtain(self.win)
             rect = self.place(area)
-            old = self.win.snap(*rect, window=int(self.root.wm_frame(), 16))
+            old = self.seen(rect)
             self.true = bool(old[:, :, :3].any())       # all black: Windows gives no picture of it
             if not self.true and picture is None:
                 return False
@@ -187,7 +205,7 @@ class Fader:
                 old = np.dstack([np.asarray(picture.convert('RGB'))[:, :, ::-1], np.full(picture.size[::-1], 255, np.uint8)]).copy()
             if was:
                 self.kept[was] = old
-            if self.curtain.failed or not self.curtain.up(rect, old, hold, int(self.root.wm_frame(), 16)):
+            if self.curtain.failed or not self.curtain.up(rect, old, hold, int(self.root.wm_frame(), 16), self.bare):
                 return False
         except (AttributeError, KeyError, OSError, TypeError, ValueError):
             return False
@@ -212,7 +230,7 @@ class Fader:
             self.root.update()
             self.root.update()
             if self.place(self.area) == self.rect and self.true:
-                new = self.win.snap(*self.rect, window=int(self.root.wm_frame(), 16))
+                new = self.seen(self.rect)
                 if self.key:
                     self.kept[self.key] = new
                 rest = FADE - (time.perf_counter() - job.began) if job.goal else 0

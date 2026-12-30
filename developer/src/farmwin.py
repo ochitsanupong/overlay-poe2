@@ -188,7 +188,7 @@ class Page:
         if self.tip == 'steps':
             lines(steps, numbered=True)
             tk.Label(f, text='ระวัง', bg=CARD, fg=RED, font=(FONT, 12, 'bold')).pack(anchor='w', pady=(8, 2))
-            lines(bad, '#ffb3c2', '⚠')
+            lines(bad, theme.ink('#ffb3c2'), '⚠')
         elif self.tip == 'ready':
             lines(('เหมาะกับ: ' + who, *ready))
         else:
@@ -374,7 +374,7 @@ class Page:
         f.pack(fill='x')
         for i, (text, w) in enumerate((('', 50), ('ชนิด', 260), ('Normal (ขาว)', 190), ('Magic (ฟ้า)', 190), ('Rare (เหลือง)', 190), ('', 0))):
             f.columnconfigure(i, minsize=w, weight=1 if i in (1, 2, 3, 4) else 0)
-            tk.Label(f, text=text, bg=CARD, fg=('#d5d0df', '#8f9bff', '#e8dc6a')[i - 2] if 2 <= i < 5 else ACCENT, font=(FONT, 12, 'bold')).grid(row=0, column=i, sticky='w', pady=(0, 6))
+            tk.Label(f, text=text, bg=CARD, fg=theme.ink(('#d5d0df', '#8f9bff', '#e8dc6a')[i - 2]) if 2 <= i < 5 else ACCENT, font=(FONT, 12, 'bold')).grid(row=0, column=i, sticky='w', pady=(0, 6))
         for r, (name, kinds) in enumerate(sorted(all.items(), key=lambda x: -(x[1].get('Rare') or [0])[0]), 1):
             self.picture(f, name, 40).grid(row=r, column=0, sticky='w', pady=6)
             w = tk.Frame(f, bg=CARD)
@@ -521,7 +521,7 @@ class Page:
 
     def card(self, at, c, trend, fits):
         """One farm; everything else about it is on its start page. at: its number in the list"""
-        ink = TEXT if fits else '#746e84'
+        ink = TEXT if fits else DIM if theme.LIGHT else '#746e84'
         f = theme.card(self.rows, padx=16, pady=12)
         f.grid(row=1 + at // COLUMNS, column=at % COLUMNS, sticky='nsew', padx=(0 if at % COLUMNS == 0 else 5, 0 if at % COLUMNS == COLUMNS - 1 else 5), pady=(0, 10))
         top = tk.Frame(f, bg=CARD)

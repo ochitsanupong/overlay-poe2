@@ -134,14 +134,14 @@ def card(canvas, x, y, k, what, icon):
     px, s = lambda n: round(n * k), 4
     rows = [r for r in (trend is not None, bool(note)) if r]
     w, h = px(WIDE), px(TOP + MIDDLE + LOW * len(rows))
-    im = Image.new('RGB', (w * s, h * s), theme.CARD)
+    im = Image.new('RGB', (w * s, h * s), theme.night.CARD)
     d = ImageDraw.Draw(im)
     d.rectangle((0, 0, w * s, px(TOP) * s), fill=BACKS[rarity])
     third = w / 3
     d.rounded_rectangle((round(third + px(5)) * s, px(TOP + 8) * s, round(2 * third - px(5)) * s, px(TOP + MIDDLE - 8) * s), px(10) * s, fill='#153d20')       # the one to type
     for i in range(len(rows)):
         v = px(TOP + MIDDLE + LOW * i) * s
-        d.line((0, v, w * s, v), fill=theme.EDGE, width=s)
+        d.line((0, v, w * s, v), fill=theme.night.EDGE, width=s)
     im = im.resize((w, h), Image.LANCZOS)
     at = px(14)
     if icon is not None and icon.ndim == 3 and icon.shape[2] == 4:
@@ -155,7 +155,7 @@ def card(canvas, x, y, k, what, icon):
     if note:
         marks.append('key')
     for i, mark in enumerate(marks):
-        im.paste(pipwin.icon(mark, px(17), theme.DIM if mark == 'time' else theme.GOLD, theme.CARD), (px(14), px(TOP + MIDDLE + LOW * i + LOW / 2) - px(17) // 2))
+        im.paste(pipwin.icon(mark, px(17), theme.night.DIM if mark == 'time' else theme.night.GOLD, theme.night.CARD), (px(14), px(TOP + MIDDLE + LOW * i + LOW / 2) - px(17) // 2))
     # round corners: the window knows only see-through or not
     mask = Image.new('L', (w * s, h * s), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * s - 1, h * s - 1), px(ROUND) * s, fill=255)
@@ -170,16 +170,16 @@ def card(canvas, x, y, k, what, icon):
     text(at, px(TOP / 2), called, 20, INKS[rarity])
     if rarity:
         text(w - px(14), px(TOP / 2), rarity, 15, INKS[rarity], 'e', False)
-    for i, ((title, price), ink, size) in enumerate(zip(columns, (theme.TEXT, theme.GREEN, theme.GOLD), (25, 31, 25))):
-        text(third * (i + .5), px(TOP + 25), title, 15, theme.DIM if i != 1 else '#bfe8c8', 'center', False)
+    for i, ((title, price), ink, size) in enumerate(zip(columns, (theme.night.TEXT, theme.night.GREEN, theme.night.GOLD), (25, 31, 25))):
+        text(third * (i + .5), px(TOP + 25), title, 15, theme.night.DIM if i != 1 else '#bfe8c8', 'center', False)
         text(third * (i + .5), px(TOP + 56), price, size, ink, 'center')
     line = px(TOP + MIDDLE + LOW / 2)
     if trend is not None:
         up = f'{"▲" if trend > 0 else "▼"} {abs(trend):.0f}%'
-        text(px(40), line, '7 วัน', 15, theme.DIM, bold=False)
-        text(px(98), line, up, 15, theme.GREEN if trend > 0 else theme.RED)
-        text(w - px(14), line, f'{offers:,} ประกาศ' if offers < 10000 else '10,000+ ประกาศ', 15, theme.DIM, 'e', False)
+        text(px(40), line, '7 วัน', 15, theme.night.DIM, bold=False)
+        text(px(98), line, up, 15, theme.night.GREEN if trend > 0 else theme.night.RED)
+        text(w - px(14), line, f'{offers:,} ประกาศ' if offers < 10000 else '10,000+ ประกาศ', 15, theme.night.DIM, 'e', False)
         line += px(LOW)
     if note:
-        text(px(40), line, note, 15, theme.TEXT, bold=False)
+        text(px(40), line, note, 15, theme.night.TEXT, bold=False)
     return tuple(items)

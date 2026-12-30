@@ -11,7 +11,8 @@ from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
 ROWS = 11       # deaths in the list at once
 WIDE = 640      # px of the picture
-INK = {'phys': '#d5c9a8', 'fire': '#ff7a4d', 'cold': '#7fc4ff', 'lightning': '#ffe066', 'chaos': '#c98bff'}
+BARS = {'phys': '#d5c9a8', 'fire': '#ff7a4d', 'cold': '#7fc4ff', 'lightning': '#ffe066', 'chaos': '#c98bff'}
+INK = {k: theme.ink(v) for k, v in BARS.items()}
 ICONS = {'phys': 'hit_phys', 'fire': 'fire', 'cold': 'cold', 'lightning': 'lightning', 'chaos': 'chaos'}       # of the Build page
 HOW = 'ตายแล้วกดปุ่มกราฟ ข้างปุ่มคืนชีพ รอหน้า "สรุปผลการตาย" ขึ้นครบ แล้วกดปุ่มอ่าน (ปกติ Y) 1 ครั้ง · ชี้เมาส์ที่วงของผู้โจมตีแล้วกดอีกครั้ง จะได้ภาพว่าใครฆ่า'
 
@@ -26,7 +27,7 @@ class Falls:
         self.page.show()
 
     def draw(self, frame):
-        all = self.store.all
+        all = self.page.deaths_now()
         if not all:
             tk.Label(frame, text=HOW, bg=BG, fg=TEXT, font=(FONT, 13), anchor='w', justify='left', wraplength=1380).pack(fill='x', pady=(8, 0))
             tk.Label(frame, text='ยังไม่มีบันทึก', bg=BG, fg=DIM, font=(FONT, 15)).pack(pady=40)
@@ -62,9 +63,9 @@ class Falls:
         x = 0
         for t in sorted(took, key=lambda t: -took[t]):
             if took[t]:
-                tk.Frame(bar, bg=INK[t]).place(relx=x, rely=0, relwidth=took[t] / whole, relheight=1)
+                tk.Frame(bar, bg=BARS[t]).place(relx=x, rely=0, relwidth=took[t] / whole, relheight=1)
                 x += took[t] / whole
-        there = [INK[t] for t in sorted(took, key=lambda t: -took[t]) if took[t]] or [SOFT]
+        there = [BARS[t] for t in sorted(took, key=lambda t: -took[t]) if took[t]] or [SOFT]
         theme.round_off(bar, 5, CARD, '', (there[0], there[-1]))
 
     def list(self, body, all):
@@ -78,7 +79,7 @@ class Falls:
             c.pack_propagate(False)
             c.pack(pady=(0, 5))
             tk.Label(c, text=f'{d["total"] or sum(d["took"].values()):,}  {deaths.NAMES[t]}' + (f' · {d["sec"]:g} วิ' if d['sec'] is not None else ''), bg=back, fg='#ffffff' if on else INK[t], font=(FONT, 12, 'bold')).pack(anchor='w')
-            tk.Label(c, text=time.strftime('%d/%m %H:%M', time.localtime(d['time'])) + (f' · {cut(d["map"], 22)}' if d.get('map') else ''), bg=back, fg='#e4dcff' if on else DIM, font=(FONT, 11)).pack(anchor='w')
+            tk.Label(c, text=time.strftime('%d/%m %H:%M', time.localtime(d['time'])) + (f' · {cut(d["map"], 22)}' if d.get('map') else ''), bg=back, fg='#ffeaf6' if on and theme.LIGHT else '#e4dcff' if on else DIM, font=(FONT, 11)).pack(anchor='w')
             for w in (c, *c.winfo_children()):
                 w.bind('<Button-1>', lambda _, d=d: self.pick(d))
         if len(all) > ROWS:

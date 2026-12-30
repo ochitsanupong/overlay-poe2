@@ -23,7 +23,7 @@ def ring(size):
     n = size * S
     wide = n * .19
     light = Image.linear_gradient('L').resize((n, n)).rotate(-35, resample=Image.BICUBIC, expand=False, fillcolor=255)
-    im = Image.composite(Image.new('RGB', (n, n), '#5a1fe0'), Image.new('RGB', (n, n), '#d9ccff'), light).convert('RGBA')
+    im = Image.composite(Image.new('RGB', (n, n), '#8f63d8' if theme.LOOK in ('cute', 'dusk', 'dream') else '#5a1fe0'), Image.new('RGB', (n, n), '#f7a8c9' if theme.LOOK in ('cute', 'dusk', 'dream') else '#d9ccff'), light).convert('RGBA')
     mask = Image.new('L', (n, n), 0)
     d = ImageDraw.Draw(mask)
     edge = n * .03

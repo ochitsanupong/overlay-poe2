@@ -270,6 +270,50 @@ class Store:
             print('builds not saved:', e)
 
 
+BASE = 'Warrior', 'Ranger', 'Huntress', 'Witch', 'Sorceress', 'Mercenary', 'Monk', 'Druid', 'Duelist', 'Shadow', 'Marauder', 'Templar'       # before an ascendancy was chosen
+
+
+class Heroes:
+    """The characters of the player. d: {all: [{id, name, game (its name in the game, '' when not told), profile}], now: id}. Versions and deaths have the id as 'hero'."""
+
+    def __init__(self):
+        self.file = prices.DIR / 'heroes.json'
+        try:
+            self.d = json.loads(self.file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            self.d = {'all': [], 'now': None}
+
+    all = property(lambda self: self.d['all'])
+    now = property(lambda self: next((h for h in self.d['all'] if h['id'] == self.d['now']), self.d['all'][0]))
+
+    def add(self, name='', **more):
+        h = {'id': f'{time.time():.6f}', 'name': name.strip(), 'game': '', 'profile': '', **more}
+        self.d['all'].append(h)
+        self.d['now'] = h['id']
+        self.save()
+        return h
+
+    def pick(self, h):
+        self.d['now'] = h['id']
+        self.save()
+
+    def drop(self, h):
+        self.d['all'].remove(h)
+        self.d['now'] = self.d['all'][0]['id']
+        self.save()
+
+    def save(self):
+        try:
+            prices.save(self.file, json.dumps(self.d, ensure_ascii=False).encode())
+        except OSError as e:
+            print('characters not saved:', e)
+
+
+def other_hero(old, new):
+    """Whether two classes are of two characters; a class of the start may have become any ascendancy."""
+    return bool(old and new and old != new and old not in BASE)
+
+
 def short(v, percent=''):
     a = abs(v)
     return ('-' if v < 0 else '') + (f'{a / 1e6:.2f}M' if a >= 1e6 else f'{a / 1e3:.0f}k' if a >= 1e5 else f'{a:,.0f}' if a >= 100 else f'{a:.4g}') + percent

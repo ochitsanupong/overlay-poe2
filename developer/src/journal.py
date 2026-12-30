@@ -83,7 +83,7 @@ class Journal:
     """say(kind, text) gets every event: 'map', 'area', 'death' or 'level'."""
 
     def __init__(self, say):
-        self.say = say
+        self.say, self.on_name = say, lambda name: None       # on_name: a character levelled up or died, of the player or of the party
         self.path, self.at, self.rest = None, None, b''
         self.key = None     # (area, seed) the player is in
         self.now, self.maps, self.done, self.deaths = None, {}, [], 0       # Visit; {(area, seed): Visit} of the map in progress; finished maps of today
@@ -142,6 +142,7 @@ class Journal:
             return
         d = SLAIN.match(text)
         if d:
+            self.on_name(d[1])
             self.deaths += 1
             if self.now:
                 self.now.deaths += 1
@@ -149,6 +150,7 @@ class Journal:
             return
         v = LEVEL.match(text)
         if v:
+            self.on_name(v[1])
             self.tell(quiet, 'level', f'{v[1]} เลเวล {v[3]}')
 
     def tell(self, quiet, kind, text):

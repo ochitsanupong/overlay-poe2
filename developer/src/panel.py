@@ -10,7 +10,8 @@ from PIL import ImageTk
 import overlay
 import theme
 from pipwin import CLEAR, CTRL, SIZES, icon
-from theme import ACCENT, CARD, DIM, EDGE, SOFT, TEXT
+
+ACCENT, CARD, DIM, EDGE, SOFT, TEXT = (getattr(theme.night, k) for k in ('ACCENT', 'CARD', 'DIM', 'EDGE', 'SOFT', 'TEXT'))      # dark in every look: it lies over the game
 
 LOW, WIDE, ROOM = 34, 250, 185      # px: height of the buttons, the least width that has room for them, and room for words beside them
 SEEN = .6       # s: the game may copy just after a short press of its keys, then the card is still seen
@@ -89,7 +90,7 @@ class Panel:
         self.page.bind('<ButtonPress-1>', self.press)
         self.page.bind('<B1-Motion>', self.drag)
         self.page.bind('<ButtonRelease-1>', self.drop)
-        w.on_wheel = lambda e: self.fade(.1 if e.delta > 0 else -.1)
+        w.on_wheel = lambda e=None: e and self.fade(.1 if e.delta > 0 else -.1)
         w.bind('<MouseWheel>', w.on_wheel)
         self.icons, self.drawn, self.point, self.through, self.hint = {}, None, None, None, False
         w.update_idletasks()
@@ -136,7 +137,7 @@ class Panel:
                 n = px(WIDE - 12) / 7
                 for i, (sign, _, _) in enumerate(self.tools()):
                     on, x = i == self.point, px(6) + n * i
-                    fill = theme.ON if on else SOFT
+                    fill = theme.night.ON if on else SOFT
                     c.create_polygon(overlay.rounded(x + px(2), h + px(5), x + n - px(2), h + px(LOW - 5), px(8)), smooth=True, fill=fill, outline='')
                     c.create_image(x + n / 2, y, image=self.image(sign, 14, '#ffffff' if on else TEXT, fill))
                 room = self.w - px(WIDE)
@@ -239,7 +240,7 @@ def lines(what):
             size, x = px(22 if not i else 16), px(18)
             y += size * .75
             for text, colour, bold in line:
-                x = c.bbox(c.create_text(x, y, text=text, anchor='w', fill=colour, font=(theme.FONT, -max(9, size), 'bold' if bold else 'normal')))[2]
+                x = c.bbox(c.create_text(x, y, text=text, anchor='w', fill=theme.dark(colour), font=(theme.FONT, -max(9, size), 'bold' if bold else 'normal')))[2]
             y += size * .75 + px(3)
             wide = max(wide, x)
         return wide + px(18), round(y + px(10))
