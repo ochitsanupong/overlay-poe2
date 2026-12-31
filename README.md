@@ -48,6 +48,10 @@ Expensive items get a faint frame: red from 1 divine, with a gold line inside fr
 
 Open the listing window in the game and press `Y`: a card above it shows the market price, what to list at, and a price to sell fast. For items of 1 slot that have a market price, so not for rares. It only advises and never types for you.
 
+<img src="developer/docs/en/sellcard.png" alt="Card with your last sale" width="400">
+
+Once the program knows [what your tablets sold for](#tablet-prices), your last sale stands in the middle, with how long ago it was and the ones before. For a rare tablet, or when the sale is older than 3 days, the middle keeps the market price.
+
 ### Rolls and prices of an item
 <img src="developer/docs/en/roll.png" alt="Card with the rolls of a unique" width="420">
 
@@ -59,6 +63,11 @@ Point at an item and hold `Ctrl+Alt+C`: the card shows how well a unique rolled,
 <img src="developer/docs/en/dashboard.png" alt="Dashboard" width="800">
 
 Profit today, a 14-day chart, which farm pays for you and your best loot. It records from game start to game end; just press `I` when the program says so.
+
+### Share card
+<img src="developer/docs/en/share.png" alt="Share card" width="700">
+
+**Share card** on the Dashboard or in History makes a picture of the last hour, today, 7 days or this farm: profit, maps, a chart and your best loot. Press **Copy picture**, then `Ctrl+V` in Discord, or save it as a file. No character or account names in it.
 
 ### Prepare a farm
 <img src="developer/docs/en/shopping.png" alt="Shopping page" width="800">
@@ -87,7 +96,15 @@ Loot, cost, profit, gold and time of the map. Press `I` before leaving a map and
 
 Every type as Normal / Magic / Rare: "Tablet prices" in the Farm page.
 
-**Your own sales**: copy the History page of the trade site (`Ctrl+A`, `Ctrl+C`) and press `Ctrl+V` here. The program remembers what your tablets really sold for and shows it on the card when you list the next one. **▣ Tablet** at the top of every page (or `F9` in the game) opens the list as a small window for any screen, with buttons to open History and to update the prices.
+#### What your own tablets sold for
+<img src="developer/docs/en/list.png" alt="Small window with your last tablet sales" width="325">
+
+**▣ Tablet** at the top of every page, or `F9` in the game, opens this small window. Drag it to any screen; it stays there and comes back the next time. To get your prices:
+1. Press **Open History**. The trade site opens in your browser, where you have to be logged in
+2. On that page press `Ctrl+A`, then `Ctrl+C`
+3. Press **Update prices**
+
+The page holds your last 100 sales. Sales you took in before are not counted twice, and the program keeps them on your computer. It does not load the page by itself, so take it in again after you sold more.
 
 ### Play mode and small window (PiP)
 <img src="developer/docs/en/play.png" alt="Play mode" width="800">
@@ -124,7 +141,6 @@ The **PoE style** theme has a moving picture behind the cards (torches, sparks, 
 
 ### More
 - **History**: every map, by day and by farm. Costs can be changed later
-- **Share card** (Dashboard and History): a picture of the last hour, today, 7 days or this farm, ready to paste into Discord. No character or account names in it
 - **Export for AI** (in History): copies your farming data with ready questions, to paste into an AI chat, or saves it as a file. No character or account names in it
 - **Stash value** (press `Y` on each special tab) and **Ritual items you deferred** (press `Y` after deferring, before closing the window)
 - **Death records** (press `Y` on the death summary), **crafting help** and **price forecast**
