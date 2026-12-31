@@ -1,7 +1,7 @@
 """The keys that work while the game is in front. The player can change them: small keyboards have no F keys. Only looks whether a key is down; sends nothing."""
 
-ACTIONS = {'scan': 'อ่านราคาบนจอ 1 ครั้ง', 'bag': 'ปุ่มเปิดกระเป๋าในเกม (อ่านให้ 1 ครั้ง)', 'on': 'เปิด / ปิดโปรแกรมอ่านจอ', 'quiet': 'ซ่อน / แสดงราคาในเกม', 'craft': 'ส่งไอเทมที่ก๊อปไปหน้าคราฟต์', 'web': 'เช็คราคาไอเทมที่ก๊อป ในเว็บเทรด', 'play': 'เปิด / ปิดโหมดเล่น', 'pip': 'เปิด / ปิดจอเล็ก (PiP)'}
-USUAL = {'scan': 'Y', 'bag': 'I', 'on': 'F6', 'quiet': 'Shift+F6', 'craft': 'F7', 'web': 'F8', 'play': '', 'pip': ''}
+ACTIONS = {'scan': 'อ่านราคาบนจอ 1 ครั้ง', 'bag': 'ปุ่มเปิดกระเป๋าในเกม (อ่านให้ 1 ครั้ง)', 'on': 'เปิด / ปิดโปรแกรมอ่านจอ', 'quiet': 'ซ่อน / แสดงราคาในเกม', 'craft': 'ส่งไอเทมที่ก๊อปไปหน้าคราฟต์', 'web': 'เช็คราคาไอเทมที่ก๊อป ในเว็บเทรด', 'play': 'เปิด / ปิดโหมดเล่น', 'pip': 'เปิด / ปิดจอเล็ก (PiP)', 'tablets': 'ลิสต์ราคา Tablet ที่ขายได้ล่าสุด'}
+USUAL = {'scan': 'Y', 'bag': 'I', 'on': 'F6', 'quiet': 'Shift+F6', 'craft': 'F7', 'web': 'F8', 'play': '', 'pip': '', 'tablets': 'F9'}
 MODS = {'Ctrl': 0x11, 'Alt': 0x12, 'Shift': 0x10}
 # codes of the keys: Windows gives the same ones whatever language is typed
 ALONE = {**{f'F{i}': 0x6F + i for i in range(1, 25)}, 'เมาส์ข้าง 1': 0x05, 'เมาส์ข้าง 2': 0x06, 'Insert': 0x2D, 'Home': 0x24, 'End': 0x23, 'PageUp': 0x21, 'PageDown': 0x22, 'Pause': 0x13, 'ScrollLock': 0x91}
@@ -25,6 +25,9 @@ class Keys:
         """saved: {action: text} that the player chose"""
         saved = saved if isinstance(saved, dict) else {}
         self.text = {a: saved[a] if isinstance(saved.get(a), str) and (not saved[a] or parse(saved[a])) else USUAL[a] for a in ACTIONS}
+        for a in ACTIONS:       # a key that came with a new version does not take one that the player gave to something else
+            if a not in saved and self.text[a] in saved.values():
+                self.text[a] = ''
         self.held = set(ACTIONS)        # what is down already does not count
         self.paused = False             # while a new key is chosen
 

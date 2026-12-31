@@ -123,7 +123,8 @@ class Dash:
     # ---- profit by day
 
     def chart(self, parent, by, today):
-        self.head(parent, f'กำไรรายวัน {SPAN} วันล่าสุด', 'ดูทุกวัน', lambda: self.open_day(None))
+        r = self.head(parent, f'กำไรรายวัน {SPAN} วันล่าสุด', 'ดูทุกวัน', lambda: self.open_day(None))
+        theme.Button(r, text='การ์ดอวดเพื่อน', command=self.log.share, size=10, pady=3, padx=10, bg=SOFT, fg=TEXT).pack(side='right', padx=6)
         noon = time.mktime(time.strptime(today + ' 12', '%Y-%m-%d %H'))
         days = [wealth.day(noon - 86400 * i) for i in range(SPAN - 1, -1, -1)]
         nets = [runs.total(by[d]).net if d in by else None for d in days]

@@ -630,6 +630,8 @@ class Overlay:
             self.play()
         elif action == 'pip' and self.pip:
             self.pip()
+        elif action == 'tablets':
+            self.tablets()
 
     def tell(self, text, on):
         """Says over the game for a moment what a key did."""
@@ -670,6 +672,7 @@ class Overlay:
         w.job = w.after(round(seconds * 1000), w.withdraw)
 
     sign = None
+    tablets = staticmethod(lambda: None)        # shows or hides the list of what the player's tablets went for
     on_quiet = staticmethod(lambda quiet: None)     # called when a key changed it
 
     def loop(self):
@@ -805,13 +808,15 @@ class Overlay:
 
     on_sell = staticmethod(lambda what, rect: None)     # called with what guide() gives, or None
 
+    sold = staticmethod(lambda name: None)      # what the player's own ones went for: sales.Sales.told()
+
     def guide(self, frame):
         """What to ask for the item whose price is being set in the game: ((advice, place of that window in the game, scale),), () without one"""
         at, rd = self.sell.find(frame), self.reader
         name = at and self.sell.item(frame, at, rd.matchers[1, 1], rd.cell)
         if not name:
             return ()
-        return (sell.advice(name, rd.items[name], self.sell.rarity(frame, at), rd.divine, rd.exalted, self.called(name)), at, self.sell.k),
+        return (sell.advice(name, rd.items[name], self.sell.rarity(frame, at), rd.divine, rd.exalted, self.called(name), self.sold(name)), at, self.sell.k),
 
     def ring(self, found):
         """One sound for expensive items that were not in the Favours window at the last look."""

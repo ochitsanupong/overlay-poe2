@@ -69,7 +69,7 @@ def save(f, data):
 def backup(keep=14):
     """A copy a day of what the player made: settings, rounds, purchases, own loot. Prices and pictures can be downloaded again."""
     day = DIR / 'backup' / time.strftime('%Y-%m-%d')
-    mine = [f for p in ('settings.json', 'farmlog.json', 'farmlog-now.json', 'builds.json', 'runs.json', 'myloot.json', 'predict-*.json', 'wealth-*.json') for f in DIR.glob(p)]
+    mine = [f for p in ('settings.json', 'farmlog.json', 'farmlog-now.json', 'builds.json', 'runs.json', 'myloot.json', 'sales.json', 'predict-*.json', 'wealth-*.json') for f in DIR.glob(p)]
     try:
         if mine and not day.exists():
             day.mkdir(parents=True)

@@ -94,8 +94,9 @@ def ask(chaos, exalted):
     return f'{round(chaos)}c' if chaos >= 3 else f'{max(1, round(chaos / exalted))}ex'
 
 
-def advice(name, item, rarity, divine, exalted, called):
-    """What the card says: (name of the item, name for the player, rarity or '', ((title, price), ...), trend in % or None, offers or None, note)"""
+def advice(name, item, rarity, divine, exalted, called, sold=None):
+    """What the card says: (name of the item, name for the player, rarity or '', ((title, price), ...), trend in % or None, offers or None, note, sold)
+    sold: what sales.Sales.told() gives for it. When that is fresh it is the price in the middle; a rare one may have been worth something else."""
     kind = (item.get('kinds') or {}).get(rarity)
     chaos = kind[0] if kind else item['chaos']
     if chaos >= divine:
@@ -109,7 +110,10 @@ def advice(name, item, rarity, divine, exalted, called):
         note = 'ม็อดดีขายได้แพงกว่านี้ เช็กเว็บเทรดก่อน'
     elif item.get('unique'):
         note = 'ค่าสุ่มมีผลกับราคา เช็กเว็บเทรดก่อน'
-    return name, called, rarity if kind else '', tuple(zip(('ราคาตลาด', 'ตั้งขาย', 'อยากขายไว'), its)), kind[1] if kind else None, kind[2] if kind else None, note
+    titles = ['ราคาตลาด', 'ตั้งขาย', 'อยากขายไว']
+    if sold and sold[3] and rarity != 'Rare':
+        titles[1], its = 'คุณขายได้ล่าสุด', (its[0], sold[0], its[2])
+    return name, called, rarity if kind else '', tuple(zip(titles, its)), kind[1] if kind else None, kind[2] if kind else None, note, sold
 
 
 # ---- the card under that window, in the looks of the small window for playing (pipwin.py)
@@ -121,7 +125,7 @@ BACKS = {'Normal': '#2b2a33', 'Magic': '#22264a', 'Rare': '#3a3414', '': '#3a2f1
 
 def size(what, k):
     """(w, h) of the card"""
-    return round(WIDE * k), round((TOP + MIDDLE + LOW * ((what[4] is not None) + bool(what[6]))) * k)
+    return round(WIDE * k), round((TOP + MIDDLE + LOW * (bool(what[7]) + (what[4] is not None) + bool(what[6]))) * k)
 
 
 def card(canvas, x, y, k, what, icon):
@@ -130,9 +134,9 @@ def card(canvas, x, y, k, what, icon):
 
     import pipwin       # here, as that needs overlay.py
     import theme
-    name, called, rarity, columns, trend, offers, note = what
+    name, called, rarity, columns, trend, offers, note, sold = what
     px, s = lambda n: round(n * k), 4
-    rows = [r for r in (trend is not None, bool(note)) if r]
+    rows = [r for r in (bool(sold), trend is not None, bool(note)) if r]
     w, h = px(WIDE), px(TOP + MIDDLE + LOW * len(rows))
     im = Image.new('RGB', (w * s, h * s), theme.night.CARD)
     d = ImageDraw.Draw(im)
@@ -149,13 +153,13 @@ def card(canvas, x, y, k, what, icon):
         p.thumbnail((px(40), px(40)), Image.LANCZOS)
         im.paste(p, (at, (px(TOP) - p.height) // 2), p)
         at += px(48)
-    marks = []
+    marks = ['done'] if sold else []
     if trend is not None:
         marks.append('time')
     if note:
         marks.append('key')
     for i, mark in enumerate(marks):
-        im.paste(pipwin.icon(mark, px(17), theme.night.DIM if mark == 'time' else theme.night.GOLD, theme.night.CARD), (px(14), px(TOP + MIDDLE + LOW * i + LOW / 2) - px(17) // 2))
+        im.paste(pipwin.icon(mark, px(17), {'time': theme.night.DIM, 'done': theme.night.GREEN}.get(mark, theme.night.GOLD), theme.night.CARD), (px(14), px(TOP + MIDDLE + LOW * i + LOW / 2) - px(17) // 2))
     # round corners: the window knows only see-through or not
     mask = Image.new('L', (w * s, h * s), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * s - 1, h * s - 1), px(ROUND) * s, fill=255)
@@ -174,6 +178,10 @@ def card(canvas, x, y, k, what, icon):
         text(third * (i + .5), px(TOP + 25), title, 15, theme.night.DIM if i != 1 else '#bfe8c8', 'center', False)
         text(third * (i + .5), px(TOP + 56), price, size, ink, 'center')
     line = px(TOP + MIDDLE + LOW / 2)
+    if sold:
+        text(px(40), line, 'ขายได้ ' + '  '.join(sold[2]), 15, theme.night.GREEN)
+        text(w - px(14), line, sold[1], 15, theme.night.DIM, 'e', False)
+        line += px(LOW)
     if trend is not None:
         up = f'{"▲" if trend > 0 else "▼"} {abs(trend):.0f}%'
         text(px(40), line, '7 วัน', 15, theme.night.DIM, bold=False)

@@ -7,6 +7,7 @@ from tkinter import ttk
 import export
 import farm
 import runs
+import sharewin
 import theme
 import wealth
 from journal import Purse, clock
@@ -29,6 +30,7 @@ class Rounds:
         self.purse, self.offers = Purse(), None
         self.playing, self.gone = lambda: False, None       # tells whether the game is open; since when it is not
         self.auto = page.settings().get('auto', True) is not False      # keeps a record without being told
+        self.told = False
         self.away, self.asleep, self.loose = lambda: 0, False, [None, 0, 0]       # s since the player did something in the game; the clock stands; [map, s in it, s with the way home] since then
         self.editing = None     # {what: [entries]} while the costs of a map are being changed
 
@@ -345,7 +347,8 @@ class Rounds:
         if away < IDLE:
             if self.asleep:
                 self.asleep = False
-                self.board.say('note', 'กลับมาเล่นแล้ว นับเวลาต่อ')
+                if self.told:
+                    self.board.say('note', 'กลับมาเล่นแล้ว นับเวลาต่อ')
             if away < 5:
                 self.loose = [None, 0, 0]
             return dt
@@ -356,7 +359,8 @@ class Rounds:
             if r and r is self.store.live:
                 r.d['time'], r.d['active'] = max(0, r.d['time'] - inside), max(0, r.d['active'] - all)
             self.loose, back = [None, 0, 0], away
-            if self.store.going:
+            self.told = self.store.going and j.in_map       # at home nobody asks
+            if self.told:
                 self.board.say('note', f'หยุดนับเวลา: ไม่ได้เล่นเกิน {IDLE // 60} นาที')
         if j.in_map and j.now.since:        # the clock of the map too
             j.now.since = min(time.time(), j.now.since + back)
@@ -832,6 +836,7 @@ class Log:
         self.every = False      # or 'stash': the worth of the stash; the log of all maps in place of that of the farms; the two are never added up
         self.falls = self.hero = lambda: ()       # the deaths that were recorded; (numbers, class) of the player's build
         self.sheet = None       # the open sheet for an AI
+        self.card = None        # the open sheet with a picture for friends
         self.whole, self.seen = False, 0       # shows loot and costs of the days in place of the maps; how far it is scrolled
         self.view, self.at, self.only, self.day = None, 0, None, None       # view: a Rec, or (title, [Rec]); at: first map on the page; only: (farm, set) to show; day: likewise
         rounds.log = self
@@ -903,6 +908,7 @@ class Log:
             tk.Label(self.frame, text='ยังไม่มีบันทึก · เปิดเกมแล้วเข้าแมพ จะจดให้เอง' if self.every else 'ยังไม่มีบันทึก · กด "เริ่มฟาร์ม" ในแท็บฟาร์ม แล้วทุกแมพจะถูกจดไว้ที่นี่', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
         theme.Button(bar, text='Export ให้ AI วิเคราะห์', command=self.open_sheet, size=11, pady=5, padx=14).pack(side='right', padx=(6, 0))
+        theme.Button(bar, text='การ์ดอวดเพื่อน', command=self.share, size=11, pady=5, padx=14, bg=SOFT, fg=TEXT).pack(side='right', padx=(6, 0))
         waits = [(r, d) for r, d in store.waiting() if r in recs]
         if waits:
             theme.Button(bar, text=f'ผ่อนค้างอยู่ {len(waits)} ชิ้น ({x.money(sum(d["chaos"] for _, d in waits))})', command=self.show_waits, size=11, pady=5, bg=SOFT, fg=GOLD).pack(side='right')
@@ -957,6 +963,10 @@ class Log:
     def open_sheet(self):
         if not (self.sheet and self.sheet.winfo_exists()):
             self.sheet = Export(self)
+
+    def share(self):
+        if not (self.card and self.card.winfo_exists()):
+            self.card = sharewin.Share(self.stage.winfo_toplevel(), self.rounds, gains)
 
     def text(self, span, every):
         """(everything about the maps of a time, for an AI; number of maps)"""

@@ -124,6 +124,7 @@ class Panel:
             return
         self.drawn, c, px = key, self.page, self.px
         c.delete('all')
+        c.spots = []        # what is drawn may put its own buttons there: (x0, y0, x1, y1, call)
         w, h = self.draw(c, self.k)
         self.w, self.h = max(w, px(WIDE + ROOM * bar)), h
         if bar:
@@ -192,6 +193,10 @@ class Panel:
         if n is not None:
             self.win.after_idle(self.tools()[n][2])     # it may take this window away
             return
+        for x0, y0, x1, y1, call in self.page.spots:
+            if x0 <= e.x < x1 and y0 <= e.y < y1:
+                self.win.after_idle(call)
+                return
         self.grip = e.x_root - self.win.winfo_x(), e.y_root - self.win.winfo_y()
 
     def drag(self, e):

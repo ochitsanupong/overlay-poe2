@@ -26,6 +26,7 @@ Numbers and names in the pictures are samples
 | `Ctrl+Alt+C` | On an item: a card with its rolls and price |
 | `F8` | Similar items on the trade site |
 | `F7` | Crafting help for the copied item |
+| `F9` | List of tablets with what yours last sold for |
 | `Shift+F6` | Hides or shows prices |
 | `F6` | Turns the overlay on or off |
 
@@ -86,6 +87,8 @@ Loot, cost, profit, gold and time of the map. Press `I` before leaving a map and
 
 Every type as Normal / Magic / Rare: "Tablet prices" in the Farm page.
 
+**Your own sales**: copy the History page of the trade site (`Ctrl+A`, `Ctrl+C`) and press `Ctrl+V` here. The program remembers what your tablets really sold for and shows it on the card when you list the next one. **▣ Tablet** at the top of every page (or `F9` in the game) opens the list as a small window for any screen, with buttons to open History and to update the prices.
+
 ### Play mode and small window (PiP)
 <img src="developer/docs/en/play.png" alt="Play mode" width="800">
 
@@ -121,6 +124,7 @@ The **PoE style** theme has a moving picture behind the cards (torches, sparks, 
 
 ### More
 - **History**: every map, by day and by farm. Costs can be changed later
+- **Share card** (Dashboard and History): a picture of the last hour, today, 7 days or this farm, ready to paste into Discord. No character or account names in it
 - **Export for AI** (in History): copies your farming data with ready questions, to paste into an AI chat, or saves it as a file. No character or account names in it
 - **Stash value** (press `Y` on each special tab) and **Ritual items you deferred** (press `Y` after deferring, before closing the window)
 - **Death records** (press `Y` on the death summary), **crafting help** and **price forecast**
@@ -150,6 +154,7 @@ GGG does not approve any tool, so nobody can promise there is no risk.
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## Good to know
+- The live numbers at the right slide away with the small arrow beside them, and the page gets the whole window.
 - The clock of a map stops when you do nothing in the game for 3 minutes, and those minutes do not count.
 - Tuned and tried mostly with the game in Thai at 3440x1440. With the game in English it is not fully tested
 - Prices from poe2scout.com and poe.ninja

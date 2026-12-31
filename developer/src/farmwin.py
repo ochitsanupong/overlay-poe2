@@ -6,6 +6,7 @@ import webbrowser
 import farm
 import prices
 import runwin
+import sales
 import theme
 import trade
 from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
@@ -25,6 +26,8 @@ class Page:
         self.prices, self.reading = prices, None        # content whose guide is open
         self.frame, self.text_of, self.thai, self.save_settings = frame, price_text, thai, save_settings
         self.data, self.mine, self.divine = None, farm.Mine(), 0
+        self.sales, self.pasted = sales.Sales(), None       # pasted: (text, colour) about the last page of sales
+        frame.winfo_toplevel().bind('<Control-KeyPress>', self.pressed, add='+')
         saved = settings()
         top = self.top = theme.card(frame, padx=14, pady=8)
         top.pack(fill='x', pady=(0, 8))
@@ -355,6 +358,38 @@ class Page:
             cells.append((f'~{net:.0f} div/ชม.', 'กำไรตามไกด์', GREEN if net > 0 else RED))
         return cells, (f'ยังไม่รวมของที่ไม่มีราคา {unknown} อย่าง' if unknown else 'บางอย่างเป็นราคาเริ่มต้น ม็อดที่ต้องการอาจแพงกว่า' if missing else '')
 
+    def pressed(self, e):
+        """Ctrl+V on the page of the tablets, also while the keyboard types Thai"""
+        if self.reading is farm.TABLETS and self.frame.winfo_viewable() and (e.keycode == 86 or e.keysym.lower() == 'v') and e.widget.winfo_class() not in ('Entry', 'TEntry', 'Text'):
+            self.paste()
+
+    def paste(self):
+        """The page with the player's sales, as it was copied in the browser. True when it was one"""
+        try:
+            new, all = self.sales.add(self.frame.clipboard_get())
+        except tk.TclError:
+            new = all = 0
+        self.pasted = (f'✓ ขายใหม่ {new} รายการ', GREEN) if all else ('ไม่เจอรายการขาย: เปิดหน้า History เป็นภาษาอังกฤษ กด Ctrl+A แล้ว Ctrl+C', RED)
+        if self.reading is farm.TABLETS:
+            self.show()
+        return bool(all)
+
+    def sold(self, parent, name):
+        """What the last ones of a kind went for"""
+        w = tk.Frame(parent, bg=CARD)
+        told = self.sales.told(name)
+        if not told:
+            tk.Label(w, text='–', bg=CARD, fg=DIM, font=(FONT, 14)).pack(anchor='w')
+            return w
+        last, ago, its, fresh = told
+        tk.Label(w, text=last, bg=CARD, fg=GREEN if fresh else DIM, font=(FONT, 15, 'bold')).pack(side='left')
+        r = tk.Frame(w, bg=CARD)
+        r.pack(side='left', padx=8)
+        for text in (ago, 'ก่อนนั้น ' + ' '.join(its[1:4]) if its[1:] else ''):
+            if text:
+                tk.Label(r, text=text, bg=CARD, fg=DIM, font=(FONT, 10)).pack(anchor='w')
+        return w
+
     def tablets(self, _):
         """What tablets of every kind sell for, by rarity"""
         d = self.data or {}
@@ -365,6 +400,11 @@ class Page:
         theme.help(bar, 'ราคาจากประกาศขาย ของ poe.ninja · ลูกศรคือเทียบกับ 7 วันก่อน\n\nยังไม่ส่อง: ดูช่อง Magic หรือ Rare ตามสีของแผ่น poe.ninja ไม่ได้แยกแผ่นที่ส่องแล้วกับยังไม่ส่อง\nกด "ยังไม่ส่อง ↗" เพื่อดูราคาจริงในเว็บเทรด\n\nแผ่นที่ม็อดดีขายได้แพงกว่านี้มาก ส่องแล้วเช็กม็อดก่อนขาย')
         if d.get('time'):
             tk.Label(bar, text=time.strftime('อัปเดต %d/%m %H:%M', time.localtime(d['time'])), bg=BG, fg=DIM, font=(FONT, 11)).pack(side='right')
+        theme.Button(bar, text='เปิดหน้า History ↗', command=lambda: webbrowser.open(sales.URL), size=11, pady=5, padx=12, bg=SOFT, fg=TEXT).pack(side='left', padx=(16, 6))
+        theme.Button(bar, text='วางราคาที่ขายได้ (Ctrl+V)', command=self.paste, size=11, pady=5, padx=12).pack(side='left')
+        theme.help(bar, 'ให้โปรแกรมจำราคาที่คุณขายได้จริง\n1. กด "เปิดหน้า History" (ล็อกอินเว็บเทรดไว้ก่อน)\n2. ในหน้านั้นกด Ctrl+A แล้ว Ctrl+C\n3. กลับมาหน้านี้แล้วกด Ctrl+V\n\nรายการที่เคยวางแล้วไม่นับซ้ำ · หน้าเว็บมี 100 รายการล่าสุด และไม่บอกสีของแผ่น\nตอนตั้งขายในเกม กดปุ่มอ่านจอ การ์ดจะบอกราคาที่ขายได้ล่าสุด', side='left', padx=8)
+        if self.pasted:
+            tk.Label(self.rows, text=self.pasted[0], bg=BG, fg=self.pasted[1], font=(FONT, 12, 'bold')).pack(anchor='w', pady=(0, 6))
         all = d.get('tablets') or {}
         if not all:
             tk.Label(self.rows, text='ยังไม่ได้ราคา จะขึ้นเองเมื่อโหลดจาก poe.ninja เสร็จ', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
@@ -372,8 +412,8 @@ class Page:
         league = d.get('league') or 'Conquerors of Wraeclast'
         f = theme.card(self.rows, padx=16, pady=10)
         f.pack(fill='x')
-        for i, (text, w) in enumerate((('', 50), ('ชนิด', 260), ('Normal (ขาว)', 190), ('Magic (ฟ้า)', 190), ('Rare (เหลือง)', 190), ('', 0))):
-            f.columnconfigure(i, minsize=w, weight=1 if i in (1, 2, 3, 4) else 0)
+        for i, (text, w) in enumerate((('', 50), ('ชนิด', 200), ('Normal (ขาว)', 130), ('Magic (ฟ้า)', 130), ('Rare (เหลือง)', 130), ('คุณขายได้', 190), ('', 0))):
+            f.columnconfigure(i, minsize=w, weight=1 if i in (1, 2, 3, 4, 5) else 0)
             tk.Label(f, text=text, bg=CARD, fg=theme.ink(('#d5d0df', '#8f9bff', '#e8dc6a')[i - 2]) if 2 <= i < 5 else ACCENT, font=(FONT, 12, 'bold')).grid(row=0, column=i, sticky='w', pady=(0, 6))
         for r, (name, kinds) in enumerate(sorted(all.items(), key=lambda x: -(x[1].get('Rare') or [0])[0]), 1):
             self.picture(f, name, 40).grid(row=r, column=0, sticky='w', pady=6)
@@ -393,7 +433,8 @@ class Page:
                 tk.Label(w, text=self.exact(chaos, 1), bg=CARD, fg=DIM if few else TEXT, font=(FONT, 15, 'bold')).pack(side='left')
                 more = f'มีแค่ {offers} ประกาศ' if few else f'{"▲" if change > 0 else "▼"} {abs(change):.0f}%' if change is not None and abs(change) >= 1 else ''
                 tk.Label(w, text=more, bg=CARD, fg=DIM if few else GREEN if change and change > 0 else RED, font=(FONT, 11)).pack(side='left', padx=8)
-            theme.Button(f, text='ยังไม่ส่อง ↗', command=lambda name=name: webbrowser.open(trade.search(league, name, identified=False)), size=11, pady=4, padx=10, bg=SOFT, fg=TEXT).grid(row=r, column=5, sticky='e')
+            theme.Button(f, text='ยังไม่ส่อง ↗', command=lambda name=name: webbrowser.open(trade.search(league, name, identified=False)), size=11, pady=4, padx=10, bg=SOFT, fg=TEXT).grid(row=r, column=6, sticky='e')
+            self.sold(f, name).grid(row=r, column=5, sticky='w')
 
     def table(self, left, c, things, n, league):
         """The things to buy, a line each. Gives back the number of those without a price."""

@@ -13,6 +13,7 @@ if __name__ == '__main__' and tongue.start(pathlib.Path(__file__).parents[1] / '
 
 import ctypes
 import json
+import os
 import threading
 import time
 import tkinter as tk
@@ -48,6 +49,7 @@ import prices
 import rates
 import rolls
 import runwin
+import sales
 import sell
 import soft
 import taskbar
@@ -126,6 +128,8 @@ class App:
             threading.Thread(target=self.read_notes, daemon=True).start()
         self.overlay.craft, self.overlay.web, self.overlay.copied = self.open_craft, self.check, self.card
         self.overlay.on_sell = self.show_sell
+        self.overlay.tablets = self.turn_tablets
+        self.overlay.sold = lambda name: self.farming.sales.told(name)
         self.watch = deaths.Watch(self.building.falls.store, self.where, self.died)
         self.overlay.on_frame = self.see_frame
         self.overlay.note = self.farming.rounds.stamp
@@ -255,6 +259,63 @@ class App:
         x, y, w, h = self.screen()
         self.cards['item'].show(repr(lines), panel.lines(lines), lambda a, b: (x + (w - a) / 2, y + h * .04), h / 1440, held)
 
+    def turn_tablets(self, near=None):
+        """Shows or hides the list of the tablets. near: the button in this window, else it was a key in the game. One that was opened with the button is there again after a start."""
+        p = self.cards['tablets']
+        if p.win:
+            p.pinned = False
+            p.close()
+            return self.tablets_off()
+        self.pictured, self.spot = 0, near and (near.winfo_rootx(), near.winfo_rooty() + near.winfo_height() + 8, near.winfo_width())
+        self.show_tablets()
+        if near:
+            save_settings(gadget=True)
+
+    def tablets_off(self):
+        if settings().get('gadget'):
+            save_settings(gadget=False)
+        put(self.listing, text='▣ Tablet', bg=SOFT)
+
+    spot, hint = None, None      # hint: (text, colour, until when) at the foot of the list
+
+    def open_sales(self):
+        webbrowser.open(sales.URL)
+        self.hint = 'ในหน้าเว็บกด Ctrl+A, Ctrl+C แล้วกด "อัปเดตราคา"', theme.night.GOLD, time.monotonic() + 120
+        self.show_tablets()
+
+    def paste_sales(self):
+        ok = self.farming.paste()
+        self.hint = self.farming.pasted[0] if ok else 'ไม่เจอ: ในหน้า History กด Ctrl+A, Ctrl+C ก่อน', theme.night.GREEN if ok else theme.night.RED, time.monotonic() + 8
+        self.show_tablets()
+
+    def show_tablets(self):
+        """What the player's own tablets went for, the dearest first, over the game until the key is pressed again"""
+        page, rates = self.farming, self.farming.rates()
+        worth = {'c': 1, 'd': rates['divine'], 'ex': rates['exalted']}
+        rows = []
+        for name in mapper.KINDS:
+            last = page.sales.of(name, 1)
+            rows.append((last[0][1] * worth.get(sales.SHORT.get(last[0][2]), 0) if last else -1, name, page.thai.get(name, name), page.sales.told(name)))
+        rows = [r[1:] for r in sorted(rows, key=lambda r: -r[0])]
+        when = page.sales.d['time']
+        foot = self.hint[:2] if self.hint and time.monotonic() < self.hint[2] else (f'วางหน้า History ล่าสุด: {sales.ago(when)}' if when else 'ยังไม่มีราคา กด "เปิด History" เพื่อเริ่ม', theme.night.DIM)
+        missing = []
+
+        def picture(name, n):
+            path, one = page.path(name)
+            im = page.art.get(path, n, n, panel.CARD, one) if page.art and path else None
+            if path and not im:
+                missing.append(name)
+            return im
+        x, y, w, h = self.screen()
+        p, s = self.cards['tablets'], self.spot
+        put(self.listing, text='▣ Tablet', bg=ON)
+        p.show((rows, foot, self.pictured), lambda c, k: sales.card(c, k, rows, foot, picture, (('เปิด History ↗', self.open_sales), ('อัปเดตราคา', self.paste_sales))), lambda a, b: (s[0] + s[2] - a, s[1]) if s else (x + w / 2 + h * .27, y + h * .2), h / 1440)
+        self.pictured += bool(missing) and self.pictured < 20       # drawn again when they may have come
+        self.listed = time.monotonic()
+
+    pictured, listed = 0, 0
+
     def show_sell(self, advice, rect):
         """What to ask for an item, above the window of the game where its price is set"""
         p = self.cards['sell']
@@ -286,7 +347,7 @@ class App:
         x, y, w, h = self.screen()
         rd, k = self.overlay.reader, h / 1440
         if on:
-            what = sell.advice('Irradiated Tablet', {'chaos': 3, 'about': True, 'kinds': {'Magic': [3, 12, 9000]}}, 'Magic', rd.divine if rd else 25, rd.exalted if rd else .07, 'Irradiated Tablet')
+            what = sell.advice('Irradiated Tablet', {'chaos': 3, 'about': True, 'kinds': {'Magic': [3, 12, 9000]}}, 'Magic', rd.divine if rd else 25, rd.exalted if rd else .07, 'Irradiated Tablet', ('4c', sales.ago(time.time() - 1200), ('4c', '4c', '3c'), True))
             self.cards['sell'].pin(True, self.sell_face(what), lambda a, b: (x + (w - a) / 2, y + h * .22), k)
             lines = [[('Hyrri\'s Ire', TEXT, True), (f'   โรล {90}%', theme.GREEN, True)], [('100%   ', theme.GREEN, True), ('Dexterity +40', '#d9d3e6', False)], [('ตัวอย่าง การ์ดตอนกด Ctrl+Alt+C', theme.DIM, False)]]
             self.cards['item'].pin(True, panel.lines(lines), lambda a, b: (x + (w - a) / 2, y + h * .04), k)
@@ -396,12 +457,21 @@ class App:
         self.brand.pack(side='left', padx=(18, 0))
         self.coin = theme.Button(head, text='1 dv = –', command=lambda: self.page('convert'), size=11, pady=6, padx=12, bg=SOFT, fg=GOLD)      # what a divine is worth, on every page
         self.live = theme.Button(head, text='ข้อมูลสด', command=lambda: theme.fader.over(r, lambda: self.show_side(not self.side)), size=11, pady=6, bg=SOFT, fg=TEXT)
+        self.away = settings().get('panel') is False        # the live numbers were slid out of the window
+        self.handle = tk.Label(r, text='›', bg=SOFT, fg=DIM, font=(theme.FONT, 13, 'bold'), cursor='hand2')
+        self.handle.bind('<Button-1>', lambda e: self.slide())
+        self.handle.bind('<Enter>', lambda e: self.handle.configure(bg=ON, fg='#ffffff'))
+        self.handle.bind('<Leave>', lambda e: self.handle.configure(bg=SOFT, fg=DIM))
+        self.sliding = False
         r.bind('<Configure>', lambda e: e.widget is r and self.fit(e.width), add='+')
+        r.after_idle(lambda: self.show_side(False))
         self.switch = theme.Button(head, command=self.toggle, size=11, pady=6)
         self.switch.pack(side='right', padx=(6, 0))
         self.hush = theme.Button(head, command=lambda: self.set_quiet(not self.overlay.quiet), size=11, pady=6)
         self.hush.pack(side='right', padx=(6, 0))
         theme.Button(head, text='▣ โหมดเล่น', command=lambda: self.play.turn_on(), size=11, pady=6, bg=SOFT, fg=TEXT).pack(side='right', padx=(14, 0))
+        self.listing = theme.Button(head, text='▣ Tablet', command=lambda: self.turn_tablets(self.listing), size=11, pady=6, bg=SOFT, fg=TEXT)      # the list as a small window, from every page
+        self.listing.pack(side='right', padx=(14, 0))
         self.head = tk.Label(head, bg=BG, fg=TEXT, font=(theme.FONT, 12, 'bold'))
         self.head.pack(side='right')
         self.news = theme.Button(head, text='★ มีอัปเดต กดเปิดใหม่', command=self.click_version, size=11, pady=6, bg=GOLD, fg=BG)     # shown when there is one
@@ -436,7 +506,10 @@ class App:
         self.board.journal.on_name = self.played
         self.play = playwin.Play(r, self.farming.rounds, self.board)
         self.cards = {'sell': panel.Panel(r, 'sell', settings, save_settings, monitors, lambda: self.card_off(self.parts['sell'], self.pick_parts, 'แนะนำราคาตอนตั้งขาย')),
-                      'item': panel.Panel(r, 'item', settings, save_settings, monitors, lambda: self.card_off(self.flags['cards'], self.pick_options, 'การ์ดบอกโรล'))}
+                      'item': panel.Panel(r, 'item', settings, save_settings, monitors, lambda: self.card_off(self.flags['cards'], self.pick_options, 'การ์ดบอกโรล')),
+                      'tablets': panel.Panel(r, 'tablets', settings, save_settings, monitors, self.tablets_off)}
+        if settings().get('gadget'):
+            r.after(1500, lambda: self.cards['tablets'].win or self.turn_tablets(self.listing))
         self.pip = pipwin.Pip(r, self.farming.rounds, settings, save_settings, monitors)
         self.play.pip, self.pip.whole = self.pip.turn_on, self.play.turn_on
         self.farming.rounds.pip = self.pip.turn_on
@@ -475,10 +548,66 @@ class App:
         self.live.configure(bg=ON if self.side else SOFT)
         self.right.grid_forget()
         self.middle.grid_forget()
+        gone = self.away and not self.narrow
         if not self.side:
-            self.middle.grid(row=1, column=0, sticky='nsew', padx=(14, 7), pady=(4, 12))
-        if self.side or not self.narrow:
+            self.middle.grid(row=1, column=0, sticky='nsew', padx=(14, 18 if gone else 7), pady=(4, 12))
+        if self.side or not self.narrow and not gone:
             self.right.grid(row=1, column=0 if self.side else 1, columnspan=2 if self.side else 1, sticky='nsew', padx=(14 if self.side else 7, 14), pady=(4, 12))
+
+        self.hold()
+
+    def hold(self):
+        """The handle between the page and the live numbers, or at the edge of the window when they are away"""
+        if self.narrow:
+            return self.handle.place_forget()
+        self.handle.configure(text='‹' if self.away else '›')
+        if self.away:
+            self.handle.place(relx=1, x=-15, rely=.5, width=15, height=74, anchor='w')
+        else:
+            self.handle.place(in_=self.right, x=-14, rely=.5, width=13, height=74, anchor='w', bordermode='outside')
+        self.handle.lift()
+
+    def slide(self):
+        """The live numbers go out of the window at the right, or come back. The page changes its width once, not at every step."""
+        if self.sliding or self.narrow:
+            return
+        r, p = self.root, self.right
+        self.sliding, out = True, not self.away
+        self.away = out
+        save_settings(panel=not out)
+        if out:
+            r.update_idletasks()
+            x, y, w, h = p.winfo_x(), p.winfo_y(), p.winfo_width(), p.winfo_height()
+            self.lane = w, h, r.winfo_width() - x - w, y
+        elif not hasattr(self, 'lane'):
+            r.update_idletasks()
+            self.lane = p.winfo_reqwidth(), self.middle.winfo_height(), 14, self.middle.winfo_y()
+        w, _, gap, y = self.lane
+        h = self.middle.winfo_height()
+        full = r.winfo_width()
+        first, last = (full - w - gap, full) if out else (full, full - w - gap)
+        self.handle.place_forget()
+
+        def end():
+            p.place_forget()
+            self.sliding = False
+            theme.fader.over(self.middle, lambda: (self.show_side(False), r.update_idletasks(), self.states.pop(self.showing, None), self.swap(self.showing)))
+        if not theme.fader.on:
+            return end()
+        p.grid_forget() if out else None
+        r.columnconfigure(1, minsize=w + 7 + gap if out else 0)        # the page keeps its width until the end
+        p.place(x=first, y=y, width=w, height=h)
+        p.lift()
+        began = time.perf_counter()
+
+        def step():
+            t = min(1, (time.perf_counter() - began) / .22)
+            p.place_configure(x=round(first + (last - first) * (1 - (1 - t) ** 3)))
+            if t < 1:
+                return r.after(10, step)
+            r.columnconfigure(1, minsize=0)
+            end()
+        step()
 
     def open_more(self):
         if self.menu and self.menu.winfo_exists():
@@ -973,13 +1102,15 @@ class App:
         if self.version == 'restart':
             self.unlock()       # or the new program says it is already open
             update.restart()
-            return self.root.destroy()
+            return self.root.quit()
         self.show()
         self.board.poll()
         if self.board.journal.key != self.zone:      # another place: windows of the game are closed
             self.zone = self.board.journal.key
             self.overlay.clear()
         self.play.tick()
+        if self.cards['tablets'].win and time.monotonic() - self.listed > 1.5:
+            self.show_tablets()
         if self.whatsnew:
             self.show_notes(f'อัปเดตเป็นรุ่น {self.mine} แล้ว', self.whatsnew)
             self.whatsnew = None
@@ -1103,6 +1234,42 @@ def pick(names):
     return known[0]
 
 
+def alone(kernel32, user32, wait=5):
+    """The lock that says this program is open, or None when it is open already: then its window comes to the front.
+    One that is closed but not gone yet, or stuck without a window, does not keep a new one from opening."""
+    user32.FindWindowW.argtypes, user32.FindWindowW.restype = [ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p
+    for f in (user32.IsWindowVisible, user32.IsIconic, user32.IsHungAppWindow, user32.SetForegroundWindow):
+        f.argtypes = [ctypes.c_void_p]
+    user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    user32.MessageBoxW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint]
+    end = time.monotonic() + wait
+    while True:
+        lock = kernel32.CreateMutexW(None, False, NAME)
+        if ctypes.get_last_error() != 183:      # ERROR_ALREADY_EXISTS
+            return lock
+        w = user32.FindWindowW('TkTopLevel', NAME)
+        seen = w and user32.IsWindowVisible(w)
+        if seen and not user32.IsHungAppWindow(w):
+            if user32.IsIconic(w):
+                user32.ShowWindow(w, 9)     # SW_RESTORE
+            user32.SetForegroundWindow(w)
+            return None
+        if time.monotonic() > end:
+            if not seen or user32.MessageBoxW(None, 'โปรแกรมที่เปิดอยู่ค้าง ไม่ตอบสนอง\n\nเปิดใหม่เลยไหม', NAME, 0x40034) == 6:       # yes and no, a warning, on top
+                return lock
+            return None
+        kernel32.CloseHandle(lock)
+        time.sleep(.2)
+
+
+def leave(kernel32):
+    """Ends at once. The usual way waits for downloads and for windows of other threads, and the program stayed in the memory without a window."""
+    kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    sys.stdout and sys.stdout.flush()
+    kernel32.TerminateProcess(ctypes.c_void_p(-1), 0)
+    os._exit(0)
+
+
 def main():
     if sys.stdout is None:      # started without a console: messages go to a file, a new one each start
         try:
@@ -1115,14 +1282,12 @@ def main():
     kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
     kernel32.SetPriorityClass(ctypes.c_void_p(-1), 0x4000)      # this program, below normal: the game goes first
     kernel32.CreateMutexW.restype, kernel32.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
-    lock = kernel32.CreateMutexW(None, False, NAME)
-    running = ctypes.get_last_error() == 183    # ERROR_ALREADY_EXISTS
+    lock = alone(kernel32, ctypes.WinDLL('user32'))
+    if not lock:
+        leave(kernel32)
     taskbar.name_process()
     root = tk.Tk()
-    if running:
-        root.withdraw()
-        messagebox.showinfo(NAME, 'โปรแกรมเปิดอยู่แล้ว')
-        sys.exit()
+    root.protocol('WM_DELETE_WINDOW', root.quit)
     prices.backup()
     if 'ui' not in settings():
         save_settings(ui=tongue.UI)
@@ -1141,13 +1306,13 @@ def main():
         except (OSError, ValueError, tk.TclError) as e:     # only the opening; the program does without
             print('no opening:', e)
     try:
-        App(root, lambda: kernel32.CloseHandle(lock))
+        app = App(root, lambda: kernel32.CloseHandle(lock))
     except Exception as e:
         traceback.print_exc()
         theme.fader.park()
         root.withdraw()
         messagebox.showerror(NAME, f'เปิดไม่ได้: {e}')
-        sys.exit(1)
+        leave(kernel32)
     root.update_idletasks()
     taskbar.pinnable(int(root.wm_frame(), 16))
     if intro:
@@ -1164,6 +1329,12 @@ def main():
         import glow
         root.glow = glow.Lights(root)
     root.mainloop()
+    try:
+        root.withdraw()
+        app.farming.rounds.store.save()
+    except tk.TclError:
+        pass
+    leave(kernel32)
 
 
 if __name__ == '__main__':
