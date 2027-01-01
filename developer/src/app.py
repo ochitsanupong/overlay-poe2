@@ -259,9 +259,20 @@ class App:
         x, y, w, h = self.screen()
         self.cards['item'].show(repr(lines), panel.lines(lines), lambda a, b: (x + (w - a) / 2, y + h * .04), h / 1440, held)
 
+    @property
+    def gadget(self):
+        """The list of the tablets: upright, or lying like the taskbar. Each keeps its own place and size"""
+        return self.cards['tabletbar' if self.lying else 'tablets']
+
+    def lay_tablets(self):
+        self.gadget.close()
+        self.lying = not self.lying
+        save_settings(tablet_bar=self.lying)
+        self.show_tablets()
+
     def turn_tablets(self, near=None):
         """Shows or hides the list of the tablets. near: the button in this window, else it was a key in the game. One that was opened with the button is there again after a start."""
-        p = self.cards['tablets']
+        p = self.gadget
         if p.win:
             p.pinned = False
             p.close()
@@ -295,7 +306,7 @@ class App:
         rows = []
         for name in mapper.KINDS:
             last = page.sales.of(name, 1)
-            rows.append((last[0][1] * worth.get(sales.SHORT.get(last[0][2]), 0) if last else -1, name, page.thai.get(name, name), page.sales.told(name)))
+            rows.append((last[0][1] * worth.get(sales.SHORT.get(last[0][2]), 0) if last else -1, name, page.thai.get(name, name), page.sales.told(name), page.market(name, last[0][1] * worth.get(sales.SHORT.get(last[0][2]), 0)) if last else None))
         rows = [r[1:] for r in sorted(rows, key=lambda r: -r[0])]
         when = page.sales.d['time']
         foot = self.hint[:2] if self.hint and time.monotonic() < self.hint[2] else (f'วางหน้า History ล่าสุด: {sales.ago(when)}' if when else 'ยังไม่มีราคา กด "เปิด History" เพื่อเริ่ม', theme.night.DIM)
@@ -308,9 +319,15 @@ class App:
                 missing.append(name)
             return im
         x, y, w, h = self.screen()
-        p, s = self.cards['tablets'], self.spot
+        p, s = self.gadget, self.spot
         put(self.listing, text='▣ Tablet', bg=ON)
-        p.show((rows, foot, self.pictured), lambda c, k: sales.card(c, k, rows, foot, picture, (('เปิด History ↗', self.open_sales), ('อัปเดตราคา', self.paste_sales))), lambda a, b: (s[0] + s[2] - a, s[1]) if s else (x + w / 2 + h * .27, y + h * .2), h / 1440)
+        if self.lying:
+            note = foot if self.hint and time.monotonic() < self.hint[2] or not when else None
+            buttons = ('History ↗', self.open_sales, 84), ('อัปเดตราคา', self.paste_sales, 108), ('แนวตั้ง', self.lay_tablets, 66)
+            a, b, c, d = p.screen_at(self.root.winfo_rootx() + 200, self.root.winfo_rooty() + 200) if s else (x, y, w, h)
+            p.show((rows, note, self.pictured), lambda c, k: sales.bar(c, k, rows, note, picture, buttons), lambda m, n: (a + (c - m) / 2, b + d - n if s else b), h / 1440)
+        else:
+            p.show((rows, foot, self.pictured), lambda c, k: sales.card(c, k, rows, foot, picture, (('เปิด History ↗', self.open_sales), ('อัปเดตราคา', self.paste_sales)), ('แนวนอน', self.lay_tablets)), lambda a, b: (s[0] + s[2] - a, s[1]) if s else (x + w / 2 + h * .27, y + h * .2), h / 1440)
         self.pictured += bool(missing) and self.pictured < 20       # drawn again when they may have come
         self.listed = time.monotonic()
 
@@ -507,9 +524,12 @@ class App:
         self.play = playwin.Play(r, self.farming.rounds, self.board)
         self.cards = {'sell': panel.Panel(r, 'sell', settings, save_settings, monitors, lambda: self.card_off(self.parts['sell'], self.pick_parts, 'แนะนำราคาตอนตั้งขาย')),
                       'item': panel.Panel(r, 'item', settings, save_settings, monitors, lambda: self.card_off(self.flags['cards'], self.pick_options, 'การ์ดบอกโรล')),
-                      'tablets': panel.Panel(r, 'tablets', settings, save_settings, monitors, self.tablets_off)}
+                      'tablets': panel.Panel(r, 'tablets', settings, save_settings, monitors, self.tablets_off),
+                      'tabletbar': panel.Panel(r, 'tabletbar', settings, save_settings, monitors, self.tablets_off)}
+        self.cards['tabletbar'].snap = True
+        self.lying = bool(settings().get('tablet_bar'))
         if settings().get('gadget'):
-            r.after(1500, lambda: self.cards['tablets'].win or self.turn_tablets(self.listing))
+            r.after(1500, lambda: self.gadget.win or self.turn_tablets(self.listing))
         self.pip = pipwin.Pip(r, self.farming.rounds, settings, save_settings, monitors)
         self.play.pip, self.pip.whole = self.pip.turn_on, self.play.turn_on
         self.farming.rounds.pip = self.pip.turn_on
@@ -522,6 +542,7 @@ class App:
         if (width < 1700) != self.narrow:
             self.narrow = width < 1700
             self.live.pack(side='right', padx=(8, 0), before=self.switch) if self.narrow else self.live.pack_forget()
+            self.head.configure(font=(theme.FONT, 10 if self.narrow else 12, 'bold'))
             self.brand.pack_forget() if self.narrow else self.brand.pack(side='left', padx=(18, 0))     # still in the title of the window
             self.show_side(False)
 
@@ -530,7 +551,10 @@ class App:
         x = self.farming.rounds
         n = x.now if not x.by_itself else None
         if n:
-            put(self.farm_on, text=('● กำลังฟาร์ม: ' if n['going'] else '❚❚ พักอยู่: ') + runwin.cut(x.title(n), 14 if self.narrow else 38))
+            put(self.farm_on, text=('● ' if n['going'] else '❚❚ ') + runwin.cut(x.title(n), 10 if self.root.winfo_width() < 1600 else 26))
+        words = not (n and self.root.winfo_width() < 1600)      # no room for both: the lamp says it alone
+        if words != bool(self.head.winfo_manager()):
+            self.head.pack(side='right', before=self.lamp) if words else self.head.pack_forget()
         if bool(n) != bool(self.current.winfo_manager()):
             self.current.pack(side='right', padx=(0, 16)) if n else self.current.pack_forget()
         now, was = n and n['start'], self.farm_was
@@ -1109,7 +1133,7 @@ class App:
             self.zone = self.board.journal.key
             self.overlay.clear()
         self.play.tick()
-        if self.cards['tablets'].win and time.monotonic() - self.listed > 1.5:
+        if self.gadget.win and time.monotonic() - self.listed > 1.5:
             self.show_tablets()
         if self.whatsnew:
             self.show_notes(f'อัปเดตเป็นรุ่น {self.mine} แล้ว', self.whatsnew)
@@ -1141,7 +1165,7 @@ class App:
             moved = self.money.book and self.money.book.change()
             some = moved and abs(moved[0]) >= .01 and not self.narrow
             put(self.coin, text=f'1 dv = {rd.divine:.1f}c' + (f'  {"▲" if moved[0] > 0 else "▼"} {abs(moved[0]):.0%}' if some else ''), fg=(GREEN if moved[0] > 0 else RED) if some else GOLD)
-        room = bool(rd) and not (self.narrow and self.current.winfo_manager())
+        room = bool(rd) and not (self.narrow and (self.current.winfo_manager() or self.root.winfo_width() < 1600))
         if room != bool(self.coin.winfo_manager()):
             self.coin.pack(side='left', padx=(14, 0)) if room else self.coin.pack_forget()
         if rd:

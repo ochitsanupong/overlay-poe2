@@ -72,7 +72,7 @@ Profit today, a 14-day chart, which farm pays for you and your best loot. It rec
 ### Prepare a farm
 <img src="developer/docs/en/shopping.png" alt="Shopping page" width="800">
 
-Choose a farm, a cheap / medium / expensive set and how many maps. It shows what to buy, how many, how long each lasts and what it costs per map, with trade links that already have the filters and a short guide.
+Choose a farm, a cheap / medium / expensive set and how many maps. It shows what to buy, how many, how long each lasts and what it costs per map, with trade links that already have the filters and a short guide. The guides cover 10 farms and carry the date they were last checked; after 3 weeks the program says that they may be out of date.
 
 <img src="developer/docs/en/piles.png" alt="Typing a price for each pile" width="480">
 
@@ -99,12 +99,12 @@ Every type as Normal / Magic / Rare: "Tablet prices" in the Farm page.
 #### What your own tablets sold for
 <img src="developer/docs/en/list.png" alt="Small window with your last tablet sales" width="325">
 
-**▣ Tablet** at the top of every page, or `F9` in the game, opens this small window. Drag it to any screen; it stays there and comes back the next time. To get your prices:
+**▣ Tablet** at the top of every page, or `F9` in the game, opens this small window. Drag it to any screen; it stays there and comes back the next time. **Lying** turns it into a low bar, like the taskbar, that sticks to the edge of a screen. To get your prices:
 1. Press **Open History**. The trade site opens in your browser, where you have to be logged in
 2. On that page press `Ctrl+A`, then `Ctrl+C`
 3. Press **Update prices**
 
-The page holds your last 100 sales. Sales you took in before are not counted twice, and the program keeps them on your computer. It does not load the page by itself, so take it in again after you sold more.
+The page holds your last 100 sales. An arrow tells when the market is far above or below your last sale. Sales you took in before are not counted twice, and the program keeps them on your computer. It does not load the page by itself, so take it in again after you sold more.
 
 ### Play mode and small window (PiP)
 <img src="developer/docs/en/play.png" alt="Play mode" width="800">

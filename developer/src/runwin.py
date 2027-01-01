@@ -160,6 +160,18 @@ class Rounds:
                 self.store.live.d['cost'] = [list(c) for c in self.now['cost']]
             self.store.save()
 
+    def free(self):
+        """Maps of today that were recorded by themselves and have no cost"""
+        return [r for r in self.store.all() if r.d['farm'] == farm.AUTO.key and not r.d['cost'] and date(r) == time.strftime('%Y-%m-%d')]
+
+    def charge(self):
+        """The cost a map for those of today that have none"""
+        v = self.page.settings().get('auto_cost')
+        for r in self.free() if v else ():
+            r.d['cost'] = [['ทุนต่อแมพ', 1, v]]
+        self.store.save(True)
+        self.page.show()
+
     def news(self):
         """(text, colour) of what the record does now"""
         if not self.auto:
@@ -267,7 +279,7 @@ class Rounds:
             return count
         left = self.store.fetch(name, count)
         if left < count:
-            self.board.say('note', f'ดึงของที่ผ่อนไว้: {self.name(name)} (นับไปแล้วในแมพที่ผ่อน)')
+            self.board.say('note', f'ดึงของที่ผ่อนไว้: {self.name(name)} (นับเป็นกำไรของแมพที่ผ่อน)')
         if left:
             r.add('loot', name, left, chaos)
         return left
@@ -624,7 +636,7 @@ class Rounds:
             return
         f = theme.card(right, padx=14, pady=8)
         f.pack(fill='x')
-        tk.Label(f, text='ผ่อนไว้ใน Ritual (นับเป็นกำไรของแมพที่ผ่อน)', bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(anchor='w')
+        tk.Label(f, text='ผ่อนไว้ใน Ritual (นับเป็นกำไรเมื่อได้ของแล้ว)', bg=CARD, fg=ACCENT, font=(FONT, 13, 'bold')).pack(anchor='w')
         for x in items[:8]:
             r = tk.Frame(f, bg=CARD)
             r.pack(fill='x', pady=1)
@@ -903,7 +915,7 @@ class Log:
             theme.Button(bar, text=text, command=lambda every=every: self.turn(every), size=13, pady=5, padx=16, bg=theme.ON if on else SOFT, fg='#ffffff' if on else DIM).pack(side='left', padx=(14 if not every else 6, 0))
         if self.every == 'stash':
             return self.stash_page(bar)
-        theme.help(bar, 'ฟาร์มที่กดเริ่ม: เฉพาะแมพที่กดเริ่มฟาร์ม\nเล่นทั่วไป: ทุกแมพที่เล่น ไม่แยกฟาร์ม สองหน้านี้ไม่เอามารวมกัน\n\n+ ยังขาดราคาบางอย่าง\n* มีของผ่อนที่ยังไม่ได้ดึง', padx=8)
+        theme.help(bar, 'ฟาร์มที่กดเริ่ม: เฉพาะแมพที่กดเริ่มฟาร์ม\nเล่นทั่วไป: ทุกแมพที่เล่น ไม่แยกฟาร์ม สองหน้านี้ไม่เอามารวมกัน\n\n+ ยังขาดราคาบางอย่าง\n* มีของผ่อนที่ยังไม่ได้ดึง ยังไม่นับเป็นกำไร', padx=8)
         if not recs:
             tk.Label(self.frame, text='ยังไม่มีบันทึก · เปิดเกมแล้วเข้าแมพ จะจดให้เอง' if self.every else 'ยังไม่มีบันทึก · กด "เริ่มฟาร์ม" ในแท็บฟาร์ม แล้วทุกแมพจะถูกจดไว้ที่นี่', bg=BG, fg=DIM, font=(FONT, 13)).pack(anchor='w', pady=10)
             return
@@ -1371,7 +1383,7 @@ class Log:
 
 
 def gains(recs):
-    """{name: [pieces, chaos, of them deferred, of these still to fetch]} of all that the maps gave"""
+    """{name: [pieces, chaos, of them deferred, 0]} of all that the maps gave"""
     all = {}
     for r in recs:
         for n, (count, value) in r.d['loot'].items():
@@ -1379,12 +1391,11 @@ def gains(recs):
             e[0] += count
             e[1] += value
         for x in r.d['defer']:
-            if x['state'] != 'lost':
+            if x['state'] == 'got':
                 e = all.setdefault(x['name'], [0, 0, 0, 0])
                 e[0] += x['count']
                 e[1] += x['chaos']
                 e[2] += x['count']
-                e[3] += x['count'] * (x['state'] == 'wait')
         for text, v in r.d['extra']:
             if v > 0:
                 e = all.setdefault(text, [0, 0, 0, 0])

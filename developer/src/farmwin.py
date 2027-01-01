@@ -11,7 +11,7 @@ import theme
 import trade
 from theme import ACCENT, BG, CARD, DIM, FONT, GOLD, GREEN, RED, SOFT, TEXT
 
-COLUMNS = 3     # of cards in the list
+COLUMNS = 4     # of cards in the list
 MAPS = (1, 5, 10, 20, 30)      # to buy for
 TIPS = 440      # width of the tips on the start page
 SORT = {'กำไรตามไกด์': 'rate', 'ราคากำลังขึ้น': 'trend', 'ซื้อขายเยอะ (ขายง่าย)': 'trade', 'ที่ฉันได้จริง': 'mine'}
@@ -148,6 +148,8 @@ class Page:
                    'ซื้อขายเยอะ (ขายง่าย)': 'ของกลุ่มนี้มีการซื้อขายมากที่สุด', 'ที่ฉันได้จริง': 'ทำเงินให้คุณมากที่สุดเท่าที่บันทึกไว้'}[pick['farm_sort']]
             if trend is not None:
                 why += f' · ราคาของที่ดรอป {trend:+.0f}% ใน 7 วัน' + (' ⚠ กำลังลง ระวังกำไรจริงต่ำกว่าไกด์' if trend < -15 else '')
+            if time.time() - farm.READ > farm.STALE:
+                why += ' · ไกด์ในโปรแกรมเก่ากว่า 3 สัปดาห์ อาจตกรุ่นแล้ว'
             self.why.configure(text=why)
         else:
             self.pick.configure(text='ไม่มี content ที่เข้าเงื่อนไข')
@@ -390,6 +392,13 @@ class Page:
                 tk.Label(r, text=text, bg=CARD, fg=DIM, font=(FONT, 10)).pack(anchor='w')
         return w
 
+    def market(self, name, worth):
+        """(sign, chaos) of the market beside what the player's last one went for, when that is far from it. Most are sold as they drop: compared with Magic"""
+        its = ((self.data or {}).get('tablets') or {}).get(name, {}).get('Magic')
+        if not its or its[2] < prices.FEW or worth <= 0 or abs(its[0] - worth) < max(.5, worth * .15):
+            return None
+        return '▲' if its[0] > worth else '▼', its[0]
+
     def tablets(self, _):
         """What tablets of every kind sell for, by rarity"""
         d = self.data or {}
@@ -550,9 +559,23 @@ class Page:
         cost = self.settings().get('auto_cost') or 0
         e = entry(f, f'{cost:g}', 6)
         e.pack(side='right', ipady=3)
+        ask = tk.Label(f, text='ทุนต่อแมพ' if cost else 'ยังไม่ได้ใส่ทุนต่อแมพ', bg=CARD, fg=DIM if cost else GOLD, font=(FONT, 12))
+        ask.pack(side='right', padx=(0, 6))
+        late = theme.Button(f, text='', command=x.charge, size=11, pady=4, padx=12, bg=SOFT, fg=GOLD)
+
+        def told(_=None):
+            if _ is not None:
+                x.set_cost(e.get())
+            v, n = self.settings().get('auto_cost'), len(x.free())
+            ask.configure(text='ทุนต่อแมพ' if v else 'ยังไม่ได้ใส่ทุนต่อแมพ', fg=DIM if v else GOLD)
+            if v and n:
+                late.configure(text=f'ใส่ให้ {n} แมพของวันนี้ด้วย')
+                late.pack(side='right', padx=(0, 10))
+            else:
+                late.pack_forget()
         for event in ('<Return>', '<FocusOut>'):
-            e.bind(event, lambda _: x.set_cost(e.get()))
-        tk.Label(f, text='ทุนต่อแมพ', bg=CARD, fg=DIM, font=(FONT, 12)).pack(side='right', padx=(0, 6))
+            e.bind(event, told)
+        told()
         self.strip()
 
     def strip(self):

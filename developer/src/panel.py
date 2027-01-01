@@ -14,6 +14,7 @@ from pipwin import CLEAR, CTRL, SIZES, icon
 ACCENT, CARD, DIM, EDGE, SOFT, TEXT = (getattr(theme.night, k) for k in ('ACCENT', 'CARD', 'DIM', 'EDGE', 'SOFT', 'TEXT'))      # dark in every look: it lies over the game
 
 LOW, WIDE, ROOM = 34, 250, 185      # px: height of the buttons, the least width that has room for them, and room for words beside them
+SNAP = 18       # px: a bar that is let go this near to the edge of a screen goes to the edge
 SEEN = .6       # s: the game may copy just after a short press of its keys, then the card is still seen
 
 
@@ -23,6 +24,7 @@ class Panel:
         self.root, self.name, self.settings, self.save_settings, self.screens, self.off = root, name, settings, save_settings, screens, off
         self.win, self.key, self.pinned = None, None, False
         self.grip, self.near, self.held, self.since = None, False, (), 0
+        self.at, self.top, self.edge, self.snap = (0, 0), 0, None, False       # at: place of the card; top: height of the buttons while they are above it; edge: its screen; snap: a bar
 
     # ---- how the player left it
 
@@ -67,7 +69,7 @@ class Panel:
     def close(self):
         if self.win:
             self.win.destroy()
-        self.win, self.key, self.grip, self.near = None, None, None, False
+        self.win, self.key, self.grip, self.near, self.top = None, None, None, False, 0
 
     def pin(self, on, *a, **k):
         """Shows an example until it is told to go, for the player to put it in its place."""
@@ -145,7 +147,19 @@ class Panel:
                 say = words or 'ลากไปวางตรงไหนก็ได้'
                 if room > px(150):
                     c.create_text(px(WIDE + 6), y, text=say, fill=ACCENT if words else DIM, anchor='w', font=(theme.FONT, -max(9, px(12))))
+        top = px(LOW) if bar and self.edge and self.at[1] + h + px(LOW) > self.edge[1] + self.edge[3] else 0      # no room below: above
+        if top:
+            c.addtag_all('all_')
+            c.addtag_enclosed('tools', -9999, h - 1, 9999, h + px(LOW) + 2)
+            c.move('all_', 0, top)
+            c.move('tools', 0, -h - top)
+            c.create_rectangle(0, 0, self.w, top, fill=CARD, outline='', tags='under')
+            c.tag_lower('under')
+            c.create_line(0, top, self.w, top, fill=EDGE)
         c.configure(width=self.w, height=h + (px(LOW) if bar else 0))
+        if top != self.top:
+            self.top = top
+            self.put()
 
     def image(self, name, size, colour, back):
         key = name, self.px(size), colour, back
@@ -153,14 +167,24 @@ class Panel:
             self.icons[key] = ImageTk.PhotoImage(icon(name, self.px(size), colour, back), master=self.page)
         return self.icons[key]
 
+    def put(self):
+        self.win.geometry(f'+{round(self.at[0])}+{round(self.at[1] - self.top)}')
+
+    def screen_at(self, x, y):
+        found = [s[:4] for s in self.screens()] or [(0, 0, 1920, 1040)]
+        return next((s for s in found if s[0] <= x < s[0] + s[2] and s[1] <= y < s[1] + s[3]), found[0])
+
+    def screen_of(self, x, y):
+        return self.screen_at(x + self.w / 2, y + self.h / 2)
+
     def place(self):
         """Where the player left it, moved onto a screen when that is gone; else where it belongs."""
         x, y = self.now['x'], self.now['y']
         if x is None or y is None:
             x, y = self.home(self.w, self.h)
-        found = [s[:4] for s in self.screens()] or [(0, 0, 1920, 1040)]
-        a, b, c, d = next((s for s in found if s[0] <= x + self.w / 2 < s[0] + s[2] and s[1] <= y + self.h / 2 < s[1] + s[3]), found[0])
-        self.win.geometry(f'+{round(max(a, min(x, a + c - self.w)))}+{round(max(b, min(y, b + d - self.h)))}')
+        a, b, c, d = self.edge = self.screen_of(x, y)
+        self.at = max(a, min(x, a + c - self.w - 2)), max(b, min(y, b + d - self.h - 2))       # 2: its border
+        self.put()
 
     # ---- the mouse
 
@@ -186,7 +210,7 @@ class Panel:
 
     def tool_at(self, x, y):
         n = int((x - self.px(6)) // (self.px(WIDE - 12) / 7))
-        return n if y >= self.h and 0 <= n < 7 else None
+        return n if (y < self.top if self.top else y >= self.h) and 0 <= n < 7 else None
 
     def press(self, e):
         n = self.tool_at(e.x, e.y) if self.near else None
@@ -194,19 +218,26 @@ class Panel:
             self.win.after_idle(self.tools()[n][2])     # it may take this window away
             return
         for x0, y0, x1, y1, call in self.page.spots:
-            if x0 <= e.x < x1 and y0 <= e.y < y1:
+            if x0 <= e.x < x1 and y0 <= e.y - self.top < y1:
                 self.win.after_idle(call)
                 return
-        self.grip = e.x_root - self.win.winfo_x(), e.y_root - self.win.winfo_y()
+        self.grip = e.x_root - self.at[0], e.y_root - self.at[1]
 
     def drag(self, e):
         if self.grip:
-            self.win.geometry(f'+{e.x_root - self.grip[0]}+{e.y_root - self.grip[1]}')
+            self.at = e.x_root - self.grip[0], e.y_root - self.grip[1]
+            self.put()
 
     def drop(self, _):
         if self.grip:
             self.grip = None
-            self.keep(x=self.win.winfo_x(), y=self.win.winfo_y())
+            (x, y), (a, b, c, d) = self.at, self.screen_of(*self.at)
+            if self.snap:
+                x, y = (near if abs(v - near) < SNAP else far if abs(v - far) < SNAP else v for v, near, far in ((x, a, a + c - self.w - 2), (y, b, b + d - self.h - 2)))
+            self.at, self.edge = (x, y), (a, b, c, d)
+            self.put()
+            self.keep(x=round(x), y=round(y))
+            self.fill(True)
 
     # ---- the buttons
 

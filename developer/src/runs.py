@@ -9,6 +9,7 @@ import prices
 import tongue
 
 KEEP = 3000     # maps
+NEAR = 12       # maps; a deferred item that came into the bag so soon after is that one, also when its window was not read
 SHORT = 20      # seconds; less is a look inside
 LONG, HOME = 3600, 900          # s in a map and at home after it: more, in a record from before idle time was left out, was not played
 
@@ -37,7 +38,8 @@ class Rec:
 
     @property
     def deferred(self):
-        return sum(x['chaos'] for x in self.d['defer'] if x['state'] != 'lost')
+        """Of the items deferred here, those that came into the bag. What still waits may never come: it is no income yet."""
+        return sum(x['chaos'] for x in self.d['defer'] if x['state'] == 'got')
 
     @property
     def gain(self):
@@ -112,13 +114,31 @@ def mend(recs):
     return True
 
 
+def settle(recs):
+    """Deferred items that came into the bag while the Favours window was not read counted twice: there, and as loot of the later map. True when there were some."""
+    some = False
+    for i, r in enumerate(recs):
+        if r.get('sure'):
+            continue
+        r['sure'] = some = True
+        for name in list(r['loot']):
+            for x in (x for before in recs[max(0, i - NEAR):i] for x in before['defer']):
+                count, chaos = r['loot'].get(name, (0, 0))
+                if x['state'] == 'wait' and name in x['names'] and x['count'] <= count:
+                    x['state'], x['name'] = 'got', name
+                    r['loot'][name] = [count - x['count'], chaos * (count - x['count']) / count]
+                    if not r['loot'][name][0]:
+                        del r['loot'][name]
+    return some
+
+
 class Store:
     def __init__(self):
         self.now_file, self.file = prices.DIR / 'farmlog-now.json', prices.DIR / 'farmlog.json'
         past = self.read(self.file, None)
         if past is None:
             past = [old(d) for d in [*self.read(prices.DIR / 'runs.json', []), self.read(prices.DIR / 'run-now.json', None)] if d and (d['maps'] or d['loot'] or d['extra'])]
-        mended = mend(past)
+        mended = mend(past) | settle(past)
         self.past = [Rec(d) for d in past]      # finished maps, oldest first
         d = self.read(self.now_file, None) or {}
         self.now = d.get('now')     # {farm, name, set, cost, divine, start, going} of the session, or None
@@ -200,7 +220,7 @@ class Store:
                 else:
                     n = self.now
                     self.live, new = Rec({'id': id, 's': n['start'], 'farm': n['farm'], 'name': n['name'], 'set': n['set'], 'map': name, 'start': time.time(), 'time': 0, 'active': 0, 'count': 1,
-                                          'cost': [list(c) for c in n['cost']], 'loot': {}, 'used': {}, 'extra': [], 'defer': [], 'gold': 0, 'divine': n['divine'], 'awake': True}), True
+                                          'cost': [list(c) for c in n['cost']], 'loot': {}, 'used': {}, 'extra': [], 'defer': [], 'gold': 0, 'divine': n['divine'], 'awake': True, 'sure': True}), True
                 self.save(True)
         self.town = False
         self.live.d['time'] += dt
@@ -232,9 +252,10 @@ class Store:
         return new
 
     def fetch(self, name, count):
-        """The bag got something that waited: it counted already on the map where it was deferred. Pieces that are left as new loot."""
-        for _, x in self.waiting():
-            if name in self.shown and name in x['names'] and x['count'] <= count:
+        """The bag got something that waited: it counts on the map where it was deferred. Pieces that are left as new loot."""
+        near = {r.d['id'] for r in self.all()[-NEAR - 1:]}
+        for r, x in self.waiting():
+            if (name in self.shown or r.d['id'] in near or x.get('in') in near) and name in x['names'] and x['count'] <= count:
                 x['state'], x['name'] = 'got', name
                 count -= x['count']
         return count
